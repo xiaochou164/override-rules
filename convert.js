@@ -206,7 +206,9 @@ const rules = [
   // IPv6 始终直连，避免代理故障影响公网 IPv6 访问
   "IP-CIDR6,::/0,DIRECT,no-resolve",
 
-  // 最高优先：你的自定义规则（你写的是“每行带策略”，但这里仍按你原注释保留）
+  "RULE-SET,AutoDirect,DIRECT",
+
+  // 自定义分流规则
   "RULE-SET,UserRules,选择节点",
   "IP-CIDR,172.245.228.215/32,DIRECT,no-resolve",
   "DOMAIN-SUFFIX,anyrouter.top,选择节点",
@@ -218,7 +220,6 @@ const rules = [
   "RULE-SET,StaticResources,静态资源",
   "RULE-SET,CDNResources,静态资源",
   "RULE-SET,AdditionalCDNResources,静态资源",
-  "RULE-SET,AutoDirect,直连",
 
   "RULE-SET,AI,AI",
 
@@ -263,25 +264,18 @@ const snifferConfig = {
 const secureDnsCommon = {
   enable: true,
   ipv6: ipv6Enabled,
-  "prefer-h3": true,
+  // respect-rules and proxy-server-nameserver are retained for rule-aware DNS;
+  // avoid combining them with prefer-h3, which is discouraged by Mihomo.
+  "prefer-h3": false,
   "default-nameserver": ["223.5.5.5", "119.29.29.29"],
-  // 国内域名走国内 DoH，避免 system/明文 DNS 泄露。
-  nameserver: ["https://doh.pub/dns-query", "https://dns.alidns.com/dns-query"],
-  // 国外域名使用加密 DNS；Mihomo 会按规则选择并通过代理访问。
+  nameserver: ["https://doh.sundays.ink/dns-query"],
   fallback: ["https://1.1.1.1/dns-query", "https://dns.google/dns-query"],
+  "fallback-lazy-query": true,
   "fallback-filter": {
-    geoip: true,
-    "geoip-code": "CN",
-    geosite: ["gfw"],
-  },
-  "nameserver-policy": {
-    "geosite:cn": ["https://doh.pub/dns-query", "https://dns.alidns.com/dns-query"],
-    "geosite:geolocation-!cn": ["https://1.1.1.1/dns-query", "https://dns.google/dns-query"],
+    geoip: false,
   },
   "proxy-server-nameserver": ["223.5.5.5", "119.29.29.29"],
   "respect-rules": true,
-  "direct-nameserver": ["https://doh.pub/dns-query", "https://dns.alidns.com/dns-query"],
-  "direct-nameserver-follow-policy": true,
 };
 
 const dnsConfig = {
@@ -304,16 +298,6 @@ const dnsConfig2 = {
     "*.stun.*.*",
     "*.stun.*.*.*",
   ],
-  "default-nameserver": ["119.29.29.29", "223.5.5.5"],
-  nameserver: ["system", "223.5.5.5", "119.29.29.29", "180.184.1.1"],
-  fallback: [
-    "quic://dns0.eu",
-    "https://dns.cloudflare.com/dns-query",
-    "https://dns.sb/dns-query",
-    "tcp://208.67.222.222",
-    "tcp://8.26.56.2",
-  ],
-  "proxy-server-nameserver": ["quic://223.5.5.5", "tls://dot.pub"],
 };
 
 const geoxURL = {

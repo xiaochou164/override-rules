@@ -3,6 +3,15 @@ DOMAIN-SUFFIX,monday.ink
 DOMAIN-SUFFIX,sundays.ink
 DOMAIN-SUFFIX,230101.xyz
 DOMAIN-SUFFIX,221016.xyz
+DOMAIN-SUFFIX,gcb.cn.eu.org
+DOMAIN-SUFFIX,nepen.eu.org
+DOMAIN-SUFFIX,penthe.eu.org
+DOMAIN-SUFFIX,xiaochou.kdns.fr
+DOMAIN-SUFFIX,xiaochou161.kdns.fr
+DOMAIN-SUFFIX,anemos.kdns.fr
+DOMAIN-SUFFIX,serein.kdns.fr
+DOMAIN-SUFFIX,sundays.kdns.fr
+DOMAIN-SUFFIX,mondays.kdns.fr
 IP-CIDR,138.2.106.101/32,no-resolve
 IP-CIDR,172.245.228.215/32,no-resolve
 DOMAIN-KEYWORD,okx
