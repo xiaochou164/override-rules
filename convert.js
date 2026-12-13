@@ -81,6 +81,7 @@ function buildBaseLists({ landing, lowCost, countryInfo, countryNames }) {
     .map((item) => item.country + "节点");
 
   const selector = ["故障转移"];
+  if (landing) selector.push("落地节点");
   selector.push(...countryGroupNames);
   if (lowCost) selector.push("低倍率节点");
   selector.push("手动选择", "DIRECT");
@@ -687,7 +688,9 @@ function buildProxyGroups({
       name: "X",
       icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Twitter.png",
       type: "select",
-      proxies: defaultProxies,
+      proxies: hasUS
+        ? ["美国节点", ...defaultProxies.filter((name) => name !== "美国节点")]
+        : defaultProxies,
     },
     {
       name: "Bilibili",
