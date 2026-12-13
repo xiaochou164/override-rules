@@ -142,22 +142,6 @@ const ruleProviders = {
     url: "https://raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/ruleset/WalletBank.list",
     path: "./ruleset/WalletBank.list",
   },
-  TruthSocial: {
-    url: "https://cdn.jsdelivr.net/gh/powerfullz/override-rules@master/ruleset/TruthSocial.list",
-    path: "./ruleset/TruthSocial.list",
-    behavior: "classical",
-    interval: 86400,
-    format: "text",
-    type: "http",
-  },
-  SogouInput: {
-    type: "http",
-    behavior: "classical",
-    format: "text",
-    interval: 86400,
-    url: "https://ruleset.skk.moe/Clash/non_ip/sogouinput.txt",
-    path: "./ruleset/SogouInput.txt",
-  },
   StaticResources: {
     type: "http",
     behavior: "domain",
@@ -229,8 +213,6 @@ const rules = [
 
   "RULE-SET,ADBlock,广告拦截",
   "RULE-SET,AdditionalFilter,广告拦截",
-  "RULE-SET,SogouInput,搜狗输入法",
-  "RULE-SET,TruthSocial,Truth Social",
   "RULE-SET,StaticResources,静态资源",
   "RULE-SET,CDNResources,静态资源",
   "RULE-SET,AdditionalCDNResources,静态资源",
@@ -601,27 +583,8 @@ function buildProxyGroups({
     ...(hasUS ? ["美国节点"] : []),
     ...proxiesPreferChain.filter((name) => !aiExcludedGroups.has(name)),
   ];
-  const aiAutoProxies = aiProxies.length ? aiProxies : ["故障转移"];
 
-  // Google：自动组保留链式/落地优先级，但排除香港及需要人工选择的策略组和直连。
-  const googleAutoExcludedGroups = new Set(["香港节点", "选择节点", "手动选择", "直连", "DIRECT"]);
-  const googleAutoProxies = proxiesPreferChain.filter((name) => !googleAutoExcludedGroups.has(name));
-  if (!googleAutoProxies.length) googleAutoProxies.push("故障转移");
-
-  // Telegram：顶层保持 select，自动能力下沉到两个专用子组。
-  // 地区优先级用于 TG自动；不存在的地区会自动过滤，其余已生成地区随后补入。
-  const telegramPriority = ["香港节点", "日本节点", "新加坡节点", "台湾节点", "美国节点"];
   const availableCountryGroups = countryList.map((country) => `${country}节点`);
-  const telegramCountryGroups = [
-    ...telegramPriority.filter((name) => availableCountryGroups.includes(name)),
-    ...availableCountryGroups.filter((name) => !telegramPriority.includes(name)),
-  ];
-  const telegramAutoProxies = telegramCountryGroups.length
-    ? [...telegramCountryGroups, "故障转移"]
-    : ["故障转移"];
-  const telegramLowLatencyProxies = telegramCountryGroups.length
-    ? telegramCountryGroups
-    : ["故障转移"];
 
   return [
     {
@@ -694,67 +657,25 @@ function buildProxyGroups({
       proxies: ["直连", "选择节点", "手动选择"],
     },
 
-    // AI：顶层保留手动选择，AI自动负责稳定优先的故障转移。
-    {
-      name: "AI自动",
-      icon: "https://cdn.jsdelivr.net/gh/powerfullz/override-rules@master/icons/chatgpt.png",
-      type: "fallback",
-      url: "https://cp.cloudflare.com/generate_204",
-      interval: 60,
-      tolerance: 20,
-      lazy: false,
-      proxies: aiAutoProxies,
-    },
     {
       name: "AI",
       icon: "https://cdn.jsdelivr.net/gh/powerfullz/override-rules@master/icons/chatgpt.png",
       type: "select",
-      proxies: ["AI自动", ...aiProxies, "手动选择"],
+      proxies: [...aiProxies, "手动选择"],
     },
 
-    // Google：顶层保留手动选择，Google自动负责链式/地区出口的自动容灾。
-    {
-      name: "Google自动",
-      icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Google.png",
-      type: "fallback",
-      url: "https://cp.cloudflare.com/generate_204",
-      interval: 60,
-      tolerance: 20,
-      lazy: false,
-      proxies: googleAutoProxies,
-    },
     {
       name: "Google",
       icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Google.png",
       type: "select",
-      proxies: ["Google自动", ...proxiesPreferChain],
+      proxies: proxiesPreferChain,
     },
 
-    {
-      name: "TG自动",
-      icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Telegram.png",
-      type: "fallback",
-      proxies: telegramAutoProxies,
-      url: "https://api.telegram.org",
-      interval: 60,
-      tolerance: 20,
-      lazy: false,
-    },
-    {
-      name: "TG低延迟",
-      icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Telegram.png",
-      type: "url-test",
-      proxies: telegramLowLatencyProxies,
-      url: "https://api.telegram.org",
-      interval: 60,
-      tolerance: 50,
-      lazy: false,
-    },
     {
       name: "Telegram",
       icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Telegram.png",
       type: "select",
-      proxies: ["TG自动", "TG低延迟", ...defaultProxies],
+      proxies: defaultProxies,
     },
     {
       name: "YouTube",
@@ -781,22 +702,10 @@ function buildProxyGroups({
       proxies: defaultProxies,
     },
     {
-      name: "Truth Social",
-      icon: "https://cdn.jsdelivr.net/gh/powerfullz/override-rules@master/icons/TruthSocial.png",
-      type: "select",
-      proxies: hasUS ? ["美国节点", "选择节点", "手动选择"] : defaultProxies,
-    },
-    {
       name: "SSH(22端口)",
       icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Server.png",
       type: "select",
       proxies: ["直连", "故障转移", ...availableCountryGroups, "手动选择", "选择节点"],
-    },
-    {
-      name: "搜狗输入法",
-      icon: "https://cdn.jsdelivr.net/gh/powerfullz/override-rules@master/icons/Sougou.png",
-      type: "select",
-      proxies: ["直连", "REJECT"],
     },
     {
       name: "直连",
