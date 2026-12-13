@@ -547,6 +547,7 @@ function buildProxyGroups({
   countryList,
   countryProxyGroups,
   cfProxies,
+  proxies,
   lowCost,
   defaultProxies,
   defaultProxiesDirect,
@@ -557,20 +558,20 @@ function buildProxyGroups({
   const hasHK = countryList.includes("香港");
   const hasUS = countryList.includes("美国");
 
-  // 前置代理只保留按地区生成的策略组，不把订阅中的每个具体节点直接展开。
-  // 这样在客户端里选择“前置代理”时，仍可进入地区组选择节点，但列表保持简洁。
-  const frontProxySelector = countryList.length ? countryList.map((country) => `${country}节点`) : ["手动选择", "DIRECT"];
-
   const relayEnabled = isRelayEnabled();
   const dialerOn = isDialerEnabled();
 
-  // AI/Google：优先链式落地节点；多个 Socks5 落地时由 fallback 自动择优。
-  const relayNames = socksNames.map((name, index) => socksNames.length === 1 ? relayGroupName : `${relayGroupName}-${index + 1}`);
-  const proxiesPreferChain = relayEnabled
-    ? [...relayNames, ...defaultProxies]
-    : dialerOn
-      ? [...socksNames, ...defaultProxies]
-      : defaultProxies;
+  const relayNames = socksNames.map((_, index) => socksNames.length === 1 ? relayGroupName : `${relayGroupName}-${index + 1}`);
+  const chainProxies = relayEnabled ? relayNames : dialerOn ? socksNames : [];
+  const proxiesPreferChain = [...chainProxies, ...defaultProxies];
+  const availableCountryGroups = countryList.map((country) => `${country}节点`);
+
+  // 链式出口经前置代理拨号，前置代理不能回到以链式出口为首选的手动组。
+  const frontProxySelector = availableCountryGroups.length
+    ? availableCountryGroups
+    : chainProxies.length
+      ? [...proxies.filter((proxy) => !socksNames.includes(proxy.name) && !proxy["dialer-proxy"]).map((proxy) => proxy.name), "DIRECT"]
+      : ["手动选择", "DIRECT"];
 
   // AI 分组默认使用美国节点，不包含香港节点。
   // 这里同时过滤嵌套的国家策略组，避免香港节点通过同名策略组间接进入 AI。
@@ -587,7 +588,6 @@ function buildProxyGroups({
     ...proxiesPreferChain.filter((name) => !aiExcludedGroups.has(name)),
   ];
 
-  const availableCountryGroups = countryList.map((country) => `${country}节点`);
   const cfOption = cfProxies.length ? ["CF节点"] : [];
 
   return [
@@ -612,8 +612,10 @@ function buildProxyGroups({
     {
       name: "手动选择",
       icon: "https://cdn.jsdelivr.net/gh/shindgewongxj/WHATSINStash@master/icon/select.png",
-      "include-all": true,
       type: "select",
+      ...(chainProxies.length
+        ? { proxies: [...new Set([...chainProxies, ...proxies.map((proxy) => proxy.name)])] }
+        : { "include-all": true }),
     },
 
     // landing 模式：第一跳（前置代理）与机场落地分组（你原本的逻辑保留）
@@ -797,6 +799,7 @@ function main(config) {
     countryList: usableCountryNames.map((n) => n.replace(/节点$/, "")),
     countryProxyGroups,
     cfProxies,
+    proxies: config.proxies,
     lowCost,
     defaultProxies,
     defaultProxiesDirect,
