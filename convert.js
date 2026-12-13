@@ -75,24 +75,25 @@ function isRelayEnabled() {
   return relayEnabledArg && landing && socksNodes.length > 0;
 }
 
-function buildBaseLists({ landing, lowCost, countryInfo, countryNames }) {
+function buildBaseLists({ landing, lowCost, countryInfo, countryNames, hasCF }) {
   const countryGroupNames = countryNames || countryInfo
     .filter((item) => item.count > 2)
     .map((item) => item.country + "节点");
 
+  const nodeGroups = hasCF ? [...countryGroupNames, "CF节点"] : countryGroupNames;
   const selector = ["故障转移"];
   if (landing) selector.push("落地节点");
-  selector.push(...countryGroupNames);
+  selector.push(...nodeGroups);
   if (lowCost) selector.push("低倍率节点");
   selector.push("手动选择", "DIRECT");
 
-  const defaultProxies = ["选择节点", ...countryGroupNames];
+  const defaultProxies = ["选择节点", ...nodeGroups];
   if (lowCost) defaultProxies.push("低倍率节点");
   defaultProxies.push("手动选择", "直连");
 
-  const defaultProxiesDirect = ["直连", ...countryGroupNames, "选择节点", "手动选择"];
+  const defaultProxiesDirect = ["直连", ...nodeGroups, "选择节点", "手动选择"];
   if (lowCost) {
-    defaultProxiesDirect.splice(1 + countryGroupNames.length, 0, "低倍率节点");
+    defaultProxiesDirect.splice(1 + nodeGroups.length, 0, "低倍率节点");
   }
 
   const defaultFallback = [];
@@ -545,6 +546,7 @@ function materializeCountryGroups(groups, proxyNames) {
 function buildProxyGroups({
   countryList,
   countryProxyGroups,
+  cfProxies,
   lowCost,
   defaultProxies,
   defaultProxiesDirect,
@@ -586,6 +588,7 @@ function buildProxyGroups({
   ];
 
   const availableCountryGroups = countryList.map((country) => `${country}节点`);
+  const cfOption = cfProxies.length ? ["CF节点"] : [];
 
   return [
     {
@@ -594,6 +597,14 @@ function buildProxyGroups({
       type: "select",
       proxies: defaultSelector,
     },
+    cfProxies.length
+      ? {
+          name: "CF节点",
+          icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Cloudflare.png",
+          type: "select",
+          proxies: cfProxies,
+        }
+      : null,
     {
       name: "手动选择",
       icon: "https://cdn.jsdelivr.net/gh/shindgewongxj/WHATSINStash@master/icon/select.png",
@@ -655,7 +666,7 @@ function buildProxyGroups({
       name: "钱包/银行",
       icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Direct.png",
       type: "select",
-      proxies: ["直连", "选择节点", "手动选择"],
+      proxies: ["直连", "选择节点", ...cfOption, "手动选择"],
     },
 
     {
@@ -696,7 +707,7 @@ function buildProxyGroups({
       name: "Bilibili",
       icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/bilibili.png",
       type: "select",
-      proxies: hasTW && hasHK ? ["直连", "台湾节点", "香港节点"] : defaultProxiesDirect,
+      proxies: hasTW && hasHK ? ["直连", "台湾节点", "香港节点", ...cfOption] : defaultProxiesDirect,
     },
     {
       name: "Netflix",
@@ -708,7 +719,7 @@ function buildProxyGroups({
       name: "SSH(22端口)",
       icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Server.png",
       type: "select",
-      proxies: ["直连", "故障转移", ...availableCountryGroups, "手动选择", "选择节点"],
+      proxies: ["直连", "故障转移", ...availableCountryGroups, ...cfOption, "手动选择", "选择节点"],
     },
     {
       name: "直连",
@@ -764,21 +775,24 @@ function main(config) {
 
   const countryInfo = parseCountries(config);
   const lowCost = hasLowCost(config);
+  const proxyNames = config.proxies.map((proxy) => proxy.name);
+  const cfProxies = proxyNames.filter((name) => /^(?:CF(?:电信优选|[\s_-])|Cloudflare\b)/i.test(name));
 
   const initialLists = buildBaseLists({ landing, lowCost, countryInfo });
   const initialCountryList = initialLists.countryGroupNames;
 
   let countryProxyGroups = materializeCountryGroups(
     buildCountryProxyGroups(initialCountryList.map((n) => n.replace(/节点$/, ""))),
-    config.proxies.map((proxy) => proxy.name),
+    proxyNames,
   );
   const usableCountryNames = countryProxyGroups.map((group) => group.name);
   const { defaultProxies, defaultProxiesDirect, defaultSelector, defaultFallback } =
-    buildBaseLists({ landing, lowCost, countryInfo, countryNames: usableCountryNames });
+    buildBaseLists({ landing, lowCost, countryInfo, countryNames: usableCountryNames, hasCF: cfProxies.length > 0 });
 
   const proxyGroups = buildProxyGroups({
     countryList: usableCountryNames.map((n) => n.replace(/节点$/, "")),
     countryProxyGroups,
+    cfProxies,
     lowCost,
     defaultProxies,
     defaultProxiesDirect,
