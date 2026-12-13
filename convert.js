@@ -563,13 +563,15 @@ function buildProxyGroups({
 
   const relayNames = socksNames.map((_, index) => socksNames.length === 1 ? relayGroupName : `${relayGroupName}-${index + 1}`);
   const chainProxies = relayEnabled ? relayNames : dialerOn ? socksNames : [];
+  const usesFrontProxy = chainProxies.length > 0 ||
+    proxies.some((proxy) => proxy["dialer-proxy"] === "前置代理");
   const proxiesPreferChain = [...chainProxies, ...defaultProxies];
   const availableCountryGroups = countryList.map((country) => `${country}节点`);
 
   // 链式出口经前置代理拨号，前置代理不能回到以链式出口为首选的手动组。
   const frontProxySelector = availableCountryGroups.length
     ? availableCountryGroups
-    : chainProxies.length
+    : usesFrontProxy
       ? [...proxies.filter((proxy) => !socksNames.includes(proxy.name) && !proxy["dialer-proxy"]).map((proxy) => proxy.name), "DIRECT"]
       : ["手动选择", "DIRECT"];
 
@@ -757,6 +759,11 @@ function main(config) {
   // 只保留节点，但先去除完全重复项并修复重复名称。
   // 不直接复用上游订阅的 proxy-groups/rules，由本脚本统一生成。
   config = { proxies: normalizeAndDeduplicateProxies(config.proxies) };
+
+  if (landing && dialerEnabled) {
+    const japanLanding = config.proxies.find((proxy) => proxy.name === "日本家宽" && proxy.type === "ss");
+    if (japanLanding) japanLanding["dialer-proxy"] = "前置代理";
+  }
 
   // 注入 SOCKS5 落地节点（兼容单节点参数，并支持 socks_nodes 多节点）
   for (const socksNode of socksNodes) {
