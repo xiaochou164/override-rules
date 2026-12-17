@@ -111,8 +111,7 @@ function buildBaseLists({ landing, lowCost, countryInfo, countryNames, hasCF }) 
   };
 }
 
-// GitHub 文件统一走 jsDelivr 镜像，并按小时改变查询参数，避免移动端
-// 长时间命中旧缓存。官方规则站点也使用同样的 cache-buster。
+// 规则集每小时刷新。仍使用 jsDelivr 或规则站点的资源沿用按小时变化的查询参数。
 const RULE_UPDATE_INTERVAL = 3600;
 const RULE_CACHE_VERSION = Math.floor(Date.now() / (RULE_UPDATE_INTERVAL * 1000));
 
@@ -125,13 +124,17 @@ function jsDelivrUrl(path) {
   return shortCacheUrl(`https://cdn.jsdelivr.net/gh/${path}`);
 }
 
+function githubRuleMirrorUrl(path) {
+  return `https://gh-proxy.com/https://raw.githubusercontent.com/${path}`;
+}
+
 const ruleProviders = {
   UserRules: {
     type: "http",
     behavior: "classical",
     format: "text",
     interval: RULE_UPDATE_INTERVAL,
-    url: jsDelivrUrl("xiaochou164/clash_rule@main/add_rule.txt"),
+    url: githubRuleMirrorUrl("xiaochou164/clash_rule/main/add_rule.txt"),
     path: "./ruleset/UserRules.txt",
   },
   ADBlock: {
@@ -147,7 +150,7 @@ const ruleProviders = {
     behavior: "classical",
     format: "text",
     interval: RULE_UPDATE_INTERVAL,
-    url: jsDelivrUrl("xiaochou164/override-rules@main/direct.txt"),
+    url: githubRuleMirrorUrl("xiaochou164/override-rules/main/direct.txt"),
     path: "./ruleset/AutoDirect.txt",
   },
   WalletBank: {
@@ -155,7 +158,7 @@ const ruleProviders = {
     behavior: "classical",
     format: "text",
     interval: RULE_UPDATE_INTERVAL,
-    url: jsDelivrUrl("xiaochou164/override-rules@main/ruleset/WalletBank.list"),
+    url: githubRuleMirrorUrl("xiaochou164/override-rules/main/ruleset/WalletBank.list"),
     path: "./ruleset/WalletBank.list",
   },
   StaticResources: {
@@ -187,7 +190,7 @@ const ruleProviders = {
     behavior: "classical",
     format: "text",
     interval: RULE_UPDATE_INTERVAL,
-    url: jsDelivrUrl("powerfullz/override-rules@master/ruleset/SteamFix.list"),
+    url: githubRuleMirrorUrl("powerfullz/override-rules/master/ruleset/SteamFix.list"),
     path: "./ruleset/SteamFix.list",
   },
   GoogleFCM: {
@@ -196,14 +199,14 @@ const ruleProviders = {
     interval: RULE_UPDATE_INTERVAL,
     format: "text",
     path: "./ruleset/FirebaseCloudMessaging.list",
-    url: jsDelivrUrl("powerfullz/override-rules@master/ruleset/FirebaseCloudMessaging.list"),
+    url: githubRuleMirrorUrl("powerfullz/override-rules/master/ruleset/FirebaseCloudMessaging.list"),
   },
   AdditionalFilter: {
     type: "http",
     behavior: "classical",
     format: "text",
     interval: RULE_UPDATE_INTERVAL,
-    url: jsDelivrUrl("powerfullz/override-rules@master/ruleset/AdditionalFilter.list"),
+    url: githubRuleMirrorUrl("powerfullz/override-rules/master/ruleset/AdditionalFilter.list"),
     path: "./ruleset/AdditionalFilter.list",
   },
   AdditionalCDNResources: {
@@ -211,7 +214,7 @@ const ruleProviders = {
     behavior: "classical",
     format: "text",
     interval: RULE_UPDATE_INTERVAL,
-    url: jsDelivrUrl("powerfullz/override-rules@master/ruleset/AdditionalCDNResources.list"),
+    url: githubRuleMirrorUrl("powerfullz/override-rules/master/ruleset/AdditionalCDNResources.list"),
     path: "./ruleset/AdditionalCDNResources.list",
   },
 };
