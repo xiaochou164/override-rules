@@ -142,7 +142,7 @@ const ruleProviders = {
     behavior: "domain",
     format: "text",
     interval: RULE_UPDATE_INTERVAL,
-    url: shortCacheUrl("https://adrules.top/adrules_domainset.txt"),
+    url: githubRuleMirrorUrl("Cats-Team/AdRules/main/adrules_domainset.txt"),
     path: "./ruleset/ADBlock.txt",
   },
   AutoDirect: {
@@ -264,7 +264,24 @@ const rules = [
   "GEOIP,PRIVATE,直连",
   "DST-PORT,22,SSH(22端口)",
   "MATCH,选择节点",
-];
+].map((rule) => {
+  const [type, value, ...target] = rule.split(",");
+  if (type !== "GEOSITE" && type !== "GEOIP") return rule;
+
+  // 显式声明 MRS，避免 Clash Mi 自行生成指向 GitHub Raw 的下载地址。
+  const category = type.toLowerCase();
+  const tag = value.toLowerCase();
+  const provider = `${category}-ruleset-${tag}`;
+  ruleProviders[provider] = {
+    type: "http",
+    behavior: type === "GEOSITE" ? "domain" : "ipcidr",
+    format: "mrs",
+    interval: RULE_UPDATE_INTERVAL,
+    url: githubRuleMirrorUrl(`MetaCubeX/meta-rules-dat/refs/heads/meta/geo/${category}/${tag}.mrs`),
+    path: `./ruleset/${category}/${tag}.mrs`,
+  };
+  return ["RULE-SET", provider, ...target].join(",");
+});
 
 const snifferConfig = {
   sniff: {
