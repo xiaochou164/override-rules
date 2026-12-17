@@ -111,93 +111,107 @@ function buildBaseLists({ landing, lowCost, countryInfo, countryNames, hasCF }) 
   };
 }
 
+// GitHub 文件统一走 jsDelivr 镜像，并按小时改变查询参数，避免移动端
+// 长时间命中旧缓存。官方规则站点也使用同样的 cache-buster。
+const RULE_UPDATE_INTERVAL = 3600;
+const RULE_CACHE_VERSION = Math.floor(Date.now() / (RULE_UPDATE_INTERVAL * 1000));
+
+function shortCacheUrl(url) {
+  const separator = url.includes("?") ? "&" : "?";
+  return `${url}${separator}v=${RULE_CACHE_VERSION}`;
+}
+
+function jsDelivrUrl(path) {
+  return shortCacheUrl(`https://cdn.jsdelivr.net/gh/${path}`);
+}
+
 const ruleProviders = {
   UserRules: {
     type: "http",
     behavior: "classical",
     format: "text",
-    interval: 86400,
-    url: "https://raw.githubusercontent.com/xiaochou164/clash_rule/refs/heads/main/add_rule.txt",
+    interval: RULE_UPDATE_INTERVAL,
+    url: jsDelivrUrl("xiaochou164/clash_rule@main/add_rule.txt"),
     path: "./ruleset/UserRules.txt",
   },
   ADBlock: {
     type: "http",
     behavior: "domain",
     format: "text",
-    interval: 86400,
-    url: "https://adrules.top/adrules_domainset.txt",
+    interval: RULE_UPDATE_INTERVAL,
+    url: shortCacheUrl("https://adrules.top/adrules_domainset.txt"),
     path: "./ruleset/ADBlock.txt",
   },
   AutoDirect: {
     type: "http",
     behavior: "classical",
     format: "text",
-    interval: 86400,
-    url: "https://raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/direct.txt",
+    interval: RULE_UPDATE_INTERVAL,
+    url: jsDelivrUrl("xiaochou164/override-rules@main/direct.txt"),
     path: "./ruleset/AutoDirect.txt",
   },
   WalletBank: {
     type: "http",
     behavior: "classical",
     format: "text",
-    interval: 86400,
-    url: "https://raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/ruleset/WalletBank.list",
+    interval: RULE_UPDATE_INTERVAL,
+    url: jsDelivrUrl("xiaochou164/override-rules@main/ruleset/WalletBank.list"),
     path: "./ruleset/WalletBank.list",
   },
   StaticResources: {
     type: "http",
     behavior: "domain",
     format: "text",
-    interval: 86400,
-    url: "https://ruleset.skk.moe/Clash/domainset/cdn.txt",
+    interval: RULE_UPDATE_INTERVAL,
+    url: shortCacheUrl("https://ruleset.skk.moe/Clash/domainset/cdn.txt"),
     path: "./ruleset/StaticResources.txt",
   },
   CDNResources: {
     type: "http",
     behavior: "classical",
     format: "text",
-    interval: 86400,
-    url: "https://ruleset.skk.moe/Clash/non_ip/cdn.txt",
+    interval: RULE_UPDATE_INTERVAL,
+    url: shortCacheUrl("https://ruleset.skk.moe/Clash/non_ip/cdn.txt"),
     path: "./ruleset/CDNResources.txt",
   },
   AI: {
     type: "http",
     behavior: "classical",
     format: "text",
-    interval: 86400,
-    url: "https://ruleset.skk.moe/Clash/non_ip/ai.txt",
+    interval: RULE_UPDATE_INTERVAL,
+    url: shortCacheUrl("https://ruleset.skk.moe/Clash/non_ip/ai.txt"),
     path: "./ruleset/AI.txt",
   },
   SteamFix: {
     type: "http",
     behavior: "classical",
     format: "text",
-    interval: 86400,
-    url: "https://cdn.jsdelivr.net/gh/powerfullz/override-rules@master/ruleset/SteamFix.list",
+    interval: RULE_UPDATE_INTERVAL,
+    url: jsDelivrUrl("powerfullz/override-rules@master/ruleset/SteamFix.list"),
     path: "./ruleset/SteamFix.list",
   },
   GoogleFCM: {
     type: "http",
     behavior: "classical",
-    interval: 86400,
+    interval: RULE_UPDATE_INTERVAL,
     format: "text",
     path: "./ruleset/FirebaseCloudMessaging.list",
-    url: "https://cdn.jsdelivr.net/gh/powerfullz/override-rules@master/ruleset/FirebaseCloudMessaging.list",
+    url: jsDelivrUrl("powerfullz/override-rules@master/ruleset/FirebaseCloudMessaging.list"),
   },
   AdditionalFilter: {
     type: "http",
     behavior: "classical",
     format: "text",
-    interval: 86400,
-    url: "https://cdn.jsdelivr.net/gh/powerfullz/override-rules@master/ruleset/AdditionalFilter.list",
+    interval: RULE_UPDATE_INTERVAL,
+    url: jsDelivrUrl("powerfullz/override-rules@master/ruleset/AdditionalFilter.list"),
     path: "./ruleset/AdditionalFilter.list",
   },
   AdditionalCDNResources: {
     type: "http",
     behavior: "classical",
     format: "text",
-    interval: 86400,
-    url: "https://cdn.jsdelivr.net/gh/powerfullz/override-rules@master/ruleset/AdditionalCDNResources.list",
+    interval: RULE_UPDATE_INTERVAL,
+    url: jsDelivrUrl("powerfullz/override-rules@master/ruleset/AdditionalCDNResources.list"),
     path: "./ruleset/AdditionalCDNResources.list",
   },
 };
@@ -301,10 +315,10 @@ const dnsConfig2 = {
 };
 
 const geoxURL = {
-  geoip: "https://cdn.jsdelivr.net/gh/Loyalsoldier/v2ray-rules-dat@release/geoip.dat",
-  geosite: "https://cdn.jsdelivr.net/gh/Loyalsoldier/v2ray-rules-dat@release/geosite.dat",
-  mmdb: "https://cdn.jsdelivr.net/gh/Loyalsoldier/geoip@release/Country.mmdb",
-  asn: "https://cdn.jsdelivr.net/gh/Loyalsoldier/geoip@release/GeoLite2-ASN.mmdb",
+  geoip: jsDelivrUrl("Loyalsoldier/v2ray-rules-dat@release/geoip.dat"),
+  geosite: jsDelivrUrl("Loyalsoldier/v2ray-rules-dat@release/geosite.dat"),
+  mmdb: jsDelivrUrl("Loyalsoldier/geoip@release/Country.mmdb"),
+  asn: jsDelivrUrl("Loyalsoldier/geoip@release/GeoLite2-ASN.mmdb"),
 };
 
 const countriesMeta = {
