@@ -1,0 +1,106 @@
+---
+- name: Deploy Proxy Rules Studio
+  hosts: pve1-debian
+  become: true
+  vars:
+    app_dir: /opt/proxy-rules-studio
+    service_name: proxy-rules-studio
+    listen_host: '::'
+    listen_port: 3088
+    env_file: /etc/proxy-rules-studio.env
+  tasks:
+    - name: Ensure application directory exists
+      ansible.builtin.file:
+        path: "{{ app_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Sync application source
+      ansible.posix.synchronize:
+        src: "{{ playbook_dir }}/../../"
+        dest: "{{ app_dir }}/"
+        delete: false
+        rsync_opts:
+          - '--exclude=.git/'
+          - '--exclude=node_modules/'
+          - '--exclude=workbench/.data/'
+          - '--exclude=.playwright-cli/'
+          - '--exclude=deploy/ansible/'
+      notify:
+        - Reload systemd
+        - Restart studio
+
+    - name: Install production dependencies
+      ansible.builtin.command:
+        cmd: npm ci --omit=dev
+        chdir: "{{ app_dir }}"
+      changed_when: true
+
+    - name: Create access token when absent
+      ansible.builtin.shell:
+        cmd: "umask 077; printf 'WORKBENCH_AUTH_TOKEN=%s\\n' \"$(openssl rand -hex 32)\" > {{ env_file }}"
+        creates: "{{ env_file }}"
+
+    - name: Allow workbench port through UFW
+      ansible.builtin.command:
+        cmd: ufw allow {{ listen_port }}/tcp comment 'Proxy Rules Studio IPv4/IPv6'
+      register: ufw_rule
+      changed_when: "'Skipping' not in ufw_rule.stdout"
+
+    - name: Install systemd unit
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ service_name }}.service"
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Proxy Rules Studio
+          After=network-online.target
+          Wants=network-online.target
+
+          [Service]
+          Type=simple
+          WorkingDirectory={{ app_dir }}
+          ExecStart=/usr/bin/node {{ app_dir }}/workbench/server.js
+          EnvironmentFile={{ env_file }}
+          Environment=NODE_ENV=production
+          Environment=WORKBENCH_HOST={{ listen_host }}
+          Environment=WORKBENCH_PORT={{ listen_port }}
+          Restart=on-failure
+          RestartSec=3
+          User=root
+
+          [Install]
+          WantedBy=multi-user.target
+      notify:
+        - Reload systemd
+        - Restart studio
+
+    - name: Enable and start studio
+      ansible.builtin.systemd:
+        name: "{{ service_name }}"
+        enabled: true
+        state: started
+
+    - name: Apply service changes before health check
+      ansible.builtin.meta: flush_handlers
+
+    - name: Wait for studio health endpoint
+      ansible.builtin.uri:
+        url: "http://[::1]:{{ listen_port }}/"
+        status_code: [200, 401]
+      register: studio_health
+      retries: 10
+      delay: 2
+      until: studio_health.status in [200, 401]
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Restart studio
+      ansible.builtin.systemd:
+        name: "{{ service_name }}"
+        state: restarted

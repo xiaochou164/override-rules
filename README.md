@@ -141,19 +141,30 @@ npm install
 npm run generate
 ```
 
-### Override Studio 编辑工作台
+### Proxy Rules Studio
 
-仓库内置一个零构建依赖的本地编辑工作台，可直接维护 `ruleset/` 下的规则集、`convert.js` 和预生成 YAML。工作台会在保存前校验 YAML/JSON/JavaScript 语法，并限制编辑范围，避免误写仓库外文件。
+运行本地工作台：
 
 ```shell
-npm install
 npm run workbench
 ```
 
-然后打开 `http://127.0.0.1:3088`。如需修改端口：
+在浏览器打开 `http://127.0.0.1:3088/`。使用 `WORKBENCH_PORT` 自定义端口，使用 `WORKBENCH_STATE_DIR` 指定服务端草稿目录。默认草稿文件为 `workbench/.data/studio.json`。配置方案、规则、操作日志和发布快照都随草稿保存。
+
+通过 `WORKBENCH_AUTH_TOKEN` 设置访问密码。HTTP Basic 用户名可任填，密码为该令牌。API 也接受 Bearer 令牌。使用 `WORKBENCH_HOST` 绑定非回环地址时，启动服务需要配置令牌。
+
+工作台提供与 `convert.js` 同源的实际转换接口。提交订阅节点和 SubStore 参数即可得到完整 Mihomo 配置（动态地区组、节点去重、落地节点、规则提供者、DNS、嗅探、Geo 资源及 `full` 核心字段均由仓库中的 `convert.js` 生成）：
 
 ```shell
-WORKBENCH_PORT=3088 npm run workbench
+curl -H 'Authorization: Bearer TOKEN' -H 'Content-Type: application/json' \\
+  -d '{"config":{"proxies":[{"name":"美国 01","type":"http","server":"example.com","port":443}]},"arguments":{"full":true}}' \\
+  http://127.0.0.1:3088/api/compile
 ```
 
-工作台适合放在本机或内网使用；未内置登录鉴权，不建议直接暴露到公网。
+接口返回 `{ converter: "convert.js", config: ... }`，不会持久化订阅内容；仅接受同源请求或本地调用。工作台同时直接提供最终可调用的 JS 覆写产物：
+
+```text
+http://127.0.0.1:3088/convert.js#landing=true&dialer=true&relay=false
+```
+
+也可使用 `/api/convert.js`。该文件就是仓库当前 `convert.js` 原文，兼容 SubStore/支持 JS 覆写的客户端；参数通过 URL `#` 片段传入，与 GitHub Raw 链接用法一致。工作台页面的草稿编辑仍可用于管理规则，GitHub 发布和外部通知仍使用原型的模拟流程。

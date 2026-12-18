@@ -24,8 +24,11 @@ const loadBalance = parseBool(inArg.loadbalance) || false,
 
 // 链式实现方式开关：默认使用 Mihomo/Stash 推荐的 dialer-proxy，关闭已弃用的 relay。
 // 如需兼容旧版 Clash Meta，可显式传入 relay=true。
-const dialerEnabled = inArg.dialer === undefined ? true : parseBool(inArg.dialer);
 const relayEnabledArg = inArg.relay === undefined ? false : parseBool(inArg.relay);
+// Relay and dialer-proxy are alternative chain implementations. When relay is
+// explicitly enabled, disable the default dialer unless the caller explicitly
+// opts into both (which is unsupported by Mihomo and can double-chain).
+const dialerEnabled = relayEnabledArg ? false : (inArg.dialer === undefined ? true : parseBool(inArg.dialer));
 
 // ---- Socks5 落地参数（Sub-Store arguments 传入）----
 // 兼容旧的单节点参数，同时支持 socks_nodes JSON 配置多个落地节点。
@@ -75,23 +78,25 @@ function isRelayEnabled() {
   return relayEnabledArg && landing && socksNodes.length > 0;
 }
 
-function buildBaseLists({ landing, lowCost, countryInfo, countryNames }) {
+function buildBaseLists({ landing, lowCost, countryInfo, countryNames, hasCF }) {
   const countryGroupNames = countryNames || countryInfo
     .filter((item) => item.count > 2)
     .map((item) => item.country + "节点");
 
+  const nodeGroups = hasCF ? [...countryGroupNames, "CF节点"] : countryGroupNames;
   const selector = ["故障转移"];
-  selector.push(...countryGroupNames);
+  if (landing) selector.push("落地节点");
+  selector.push(...nodeGroups);
   if (lowCost) selector.push("低倍率节点");
   selector.push("手动选择", "DIRECT");
 
-  const defaultProxies = ["选择节点", ...countryGroupNames];
+  const defaultProxies = ["选择节点", ...nodeGroups];
   if (lowCost) defaultProxies.push("低倍率节点");
   defaultProxies.push("手动选择", "直连");
 
-  const defaultProxiesDirect = ["直连", ...countryGroupNames, "选择节点", "手动选择"];
+  const defaultProxiesDirect = ["直连", ...nodeGroups, "选择节点", "手动选择"];
   if (lowCost) {
-    defaultProxiesDirect.splice(1 + countryGroupNames.length, 0, "低倍率节点");
+    defaultProxiesDirect.splice(1 + nodeGroups.length, 0, "低倍率节点");
   }
 
   const defaultFallback = [];
@@ -204,7 +209,9 @@ const rules = [
   // IPv6 始终直连，避免代理故障影响公网 IPv6 访问
   "IP-CIDR6,::/0,DIRECT,no-resolve",
 
-  // 最高优先：你的自定义规则（你写的是“每行带策略”，但这里仍按你原注释保留）
+  "RULE-SET,AutoDirect,DIRECT",
+
+  // 自定义分流规则
   "RULE-SET,UserRules,选择节点",
   "IP-CIDR,172.245.228.215/32,DIRECT,no-resolve",
   "DOMAIN-SUFFIX,anyrouter.top,选择节点",
@@ -216,7 +223,6 @@ const rules = [
   "RULE-SET,StaticResources,静态资源",
   "RULE-SET,CDNResources,静态资源",
   "RULE-SET,AdditionalCDNResources,静态资源",
-  "RULE-SET,AutoDirect,直连",
 
   "RULE-SET,AI,AI",
 
@@ -237,7 +243,19 @@ const rules = [
   "GEOSITE,MICROSOFT@CN,直连",
   "GEOSITE,GFW,选择节点",
   "GEOSITE,CN,直连",
-  "GEOSITE,PRIVATE,直连",
+  // Stash expands GEOSITE,PRIVATE into entries such as `.internal` and
+  // `.localhost`, which it rejects as invalid DOMAIN-SUFFIX values. Keep the
+  // private-name coverage explicit so every emitted suffix is valid.
+  "DOMAIN-SUFFIX,internal,直连",
+  "DOMAIN-SUFFIX,intranet,直连",
+  "DOMAIN-SUFFIX,corp,直连",
+  "DOMAIN-SUFFIX,private,直连",
+  "DOMAIN-SUFFIX,test,直连",
+  "DOMAIN-SUFFIX,example,直连",
+  "DOMAIN-SUFFIX,invalid,直连",
+  "DOMAIN-SUFFIX,localhost,直连",
+  "DOMAIN-SUFFIX,dev.local,直连",
+  "DOMAIN-SUFFIX,test.local,直连",
   "GEOIP,NETFLIX,Netflix,no-resolve",
   "GEOIP,TELEGRAM,Telegram,no-resolve",
   "GEOIP,CN,直连",
@@ -261,25 +279,18 @@ const snifferConfig = {
 const secureDnsCommon = {
   enable: true,
   ipv6: ipv6Enabled,
-  "prefer-h3": true,
+  // respect-rules and proxy-server-nameserver are retained for rule-aware DNS;
+  // avoid combining them with prefer-h3, which is discouraged by Mihomo.
+  "prefer-h3": false,
   "default-nameserver": ["223.5.5.5", "119.29.29.29"],
-  // 国内域名走国内 DoH，避免 system/明文 DNS 泄露。
-  nameserver: ["https://doh.pub/dns-query", "https://dns.alidns.com/dns-query"],
-  // 国外域名使用加密 DNS；Mihomo 会按规则选择并通过代理访问。
+  nameserver: ["https://doh.sundays.ink/dns-query"],
   fallback: ["https://1.1.1.1/dns-query", "https://dns.google/dns-query"],
+  "fallback-lazy-query": true,
   "fallback-filter": {
-    geoip: true,
-    "geoip-code": "CN",
-    geosite: ["gfw"],
-  },
-  "nameserver-policy": {
-    "geosite:cn": ["https://doh.pub/dns-query", "https://dns.alidns.com/dns-query"],
-    "geosite:geolocation-!cn": ["https://1.1.1.1/dns-query", "https://dns.google/dns-query"],
+    geoip: false,
   },
   "proxy-server-nameserver": ["223.5.5.5", "119.29.29.29"],
   "respect-rules": true,
-  "direct-nameserver": ["https://doh.pub/dns-query", "https://dns.alidns.com/dns-query"],
-  "direct-nameserver-follow-policy": true,
 };
 
 const dnsConfig = {
@@ -291,27 +302,18 @@ const dnsConfig2 = {
   ...secureDnsCommon,
   "enhanced-mode": "fake-ip",
   "fake-ip-range": "198.18.0.1/16",
+  "fake-ip-filter-mode": "blacklist",
   "fake-ip-filter": [
     "geosite:private",
     "geosite:connectivity-check",
     "geosite:cn",
     "Mijia Cloud",
-    "dig.io.mi.com",
+    "dlg.io.mi.com",
     "localhost.ptlogin2.qq.com",
     "*.icloud.com",
     "*.stun.*.*",
     "*.stun.*.*.*",
   ],
-  "default-nameserver": ["119.29.29.29", "223.5.5.5"],
-  nameserver: ["system", "223.5.5.5", "119.29.29.29", "180.184.1.1"],
-  fallback: [
-    "quic://dns0.eu",
-    "https://dns.cloudflare.com/dns-query",
-    "https://dns.sb/dns-query",
-    "tcp://208.67.222.222",
-    "tcp://8.26.56.2",
-  ],
-  "proxy-server-nameserver": ["quic://223.5.5.5", "tls://dot.pub"],
 };
 
 const geoxURL = {
@@ -544,6 +546,8 @@ function materializeCountryGroups(groups, proxyNames) {
 function buildProxyGroups({
   countryList,
   countryProxyGroups,
+  cfProxies,
+  proxies,
   lowCost,
   defaultProxies,
   defaultProxiesDirect,
@@ -554,20 +558,22 @@ function buildProxyGroups({
   const hasHK = countryList.includes("香港");
   const hasUS = countryList.includes("美国");
 
-  // 前置代理只保留按地区生成的策略组，不把订阅中的每个具体节点直接展开。
-  // 这样在客户端里选择“前置代理”时，仍可进入地区组选择节点，但列表保持简洁。
-  const frontProxySelector = countryList.length ? countryList.map((country) => `${country}节点`) : ["手动选择", "DIRECT"];
-
   const relayEnabled = isRelayEnabled();
   const dialerOn = isDialerEnabled();
 
-  // AI/Google：优先链式落地节点；多个 Socks5 落地时由 fallback 自动择优。
-  const relayNames = socksNames.map((name, index) => socksNames.length === 1 ? relayGroupName : `${relayGroupName}-${index + 1}`);
-  const proxiesPreferChain = relayEnabled
-    ? [...relayNames, ...defaultProxies]
-    : dialerOn
-      ? [...socksNames, ...defaultProxies]
-      : defaultProxies;
+  const relayNames = socksNames.map((_, index) => socksNames.length === 1 ? relayGroupName : `${relayGroupName}-${index + 1}`);
+  const chainProxies = relayEnabled ? relayNames : dialerOn ? socksNames : [];
+  const usesFrontProxy = chainProxies.length > 0 ||
+    proxies.some((proxy) => proxy["dialer-proxy"] === "前置代理");
+  const proxiesPreferChain = [...chainProxies, ...defaultProxies];
+  const availableCountryGroups = countryList.map((country) => `${country}节点`);
+
+  // 链式出口经前置代理拨号，前置代理不能回到以链式出口为首选的手动组。
+  const frontProxySelector = availableCountryGroups.length
+    ? availableCountryGroups
+    : usesFrontProxy
+      ? [...proxies.filter((proxy) => !socksNames.includes(proxy.name) && !proxy["dialer-proxy"]).map((proxy) => proxy.name), "DIRECT"]
+      : ["手动选择", "DIRECT"];
 
   // AI 分组默认使用美国节点，不包含香港节点。
   // 这里同时过滤嵌套的国家策略组，避免香港节点通过同名策略组间接进入 AI。
@@ -584,7 +590,7 @@ function buildProxyGroups({
     ...proxiesPreferChain.filter((name) => !aiExcludedGroups.has(name)),
   ];
 
-  const availableCountryGroups = countryList.map((country) => `${country}节点`);
+  const cfOption = cfProxies.length ? ["CF节点"] : [];
 
   return [
     {
@@ -593,11 +599,25 @@ function buildProxyGroups({
       type: "select",
       proxies: defaultSelector,
     },
+    cfProxies.length
+      ? {
+          name: "CF节点",
+          icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Cloudflare.png",
+          type: "url-test",
+          url: "https://cp.cloudflare.com/generate_204",
+          interval: 60,
+          tolerance: 20,
+          lazy: false,
+          proxies: cfProxies,
+        }
+      : null,
     {
       name: "手动选择",
       icon: "https://cdn.jsdelivr.net/gh/shindgewongxj/WHATSINStash@master/icon/select.png",
-      "include-all": true,
       type: "select",
+      ...(chainProxies.length
+        ? { proxies: [...new Set([...chainProxies, ...proxies.map((proxy) => proxy.name)])] }
+        : { "include-all": true }),
     },
 
     // landing 模式：第一跳（前置代理）与机场落地分组（你原本的逻辑保留）
@@ -654,7 +674,7 @@ function buildProxyGroups({
       name: "钱包/银行",
       icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Direct.png",
       type: "select",
-      proxies: ["直连", "选择节点", "手动选择"],
+      proxies: ["直连", "选择节点", ...cfOption, "手动选择"],
     },
 
     {
@@ -687,13 +707,15 @@ function buildProxyGroups({
       name: "X",
       icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Twitter.png",
       type: "select",
-      proxies: defaultProxies,
+      proxies: hasUS
+        ? ["美国节点", ...defaultProxies.filter((name) => name !== "美国节点")]
+        : defaultProxies,
     },
     {
       name: "Bilibili",
       icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/bilibili.png",
       type: "select",
-      proxies: hasTW && hasHK ? ["直连", "台湾节点", "香港节点"] : defaultProxiesDirect,
+      proxies: hasTW && hasHK ? ["直连", "台湾节点", "香港节点", ...cfOption] : defaultProxiesDirect,
     },
     {
       name: "Netflix",
@@ -705,7 +727,7 @@ function buildProxyGroups({
       name: "SSH(22端口)",
       icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Server.png",
       type: "select",
-      proxies: ["直连", "故障转移", ...availableCountryGroups, "手动选择", "选择节点"],
+      proxies: ["直连", "故障转移", ...availableCountryGroups, ...cfOption, "手动选择", "选择节点"],
     },
     {
       name: "直连",
@@ -738,6 +760,11 @@ function main(config) {
   // 不直接复用上游订阅的 proxy-groups/rules，由本脚本统一生成。
   config = { proxies: normalizeAndDeduplicateProxies(config.proxies) };
 
+  if (landing && dialerEnabled) {
+    const japanLanding = config.proxies.find((proxy) => proxy.name === "日本家宽" && proxy.type === "ss");
+    if (japanLanding) japanLanding["dialer-proxy"] = "前置代理";
+  }
+
   // 注入 SOCKS5 落地节点（兼容单节点参数，并支持 socks_nodes 多节点）
   for (const socksNode of socksNodes) {
     config.proxies = config.proxies || [];
@@ -761,21 +788,25 @@ function main(config) {
 
   const countryInfo = parseCountries(config);
   const lowCost = hasLowCost(config);
+  const proxyNames = config.proxies.map((proxy) => proxy.name);
+  const cfProxies = proxyNames.filter((name) => /^(?:CF(?:电信优选|[\s_-])|Cloudflare\b)/i.test(name));
 
   const initialLists = buildBaseLists({ landing, lowCost, countryInfo });
   const initialCountryList = initialLists.countryGroupNames;
 
   let countryProxyGroups = materializeCountryGroups(
     buildCountryProxyGroups(initialCountryList.map((n) => n.replace(/节点$/, ""))),
-    config.proxies.map((proxy) => proxy.name),
+    proxyNames,
   );
   const usableCountryNames = countryProxyGroups.map((group) => group.name);
   const { defaultProxies, defaultProxiesDirect, defaultSelector, defaultFallback } =
-    buildBaseLists({ landing, lowCost, countryInfo, countryNames: usableCountryNames });
+    buildBaseLists({ landing, lowCost, countryInfo, countryNames: usableCountryNames, hasCF: cfProxies.length > 0 });
 
   const proxyGroups = buildProxyGroups({
     countryList: usableCountryNames.map((n) => n.replace(/节点$/, "")),
     countryProxyGroups,
+    cfProxies,
+    proxies: config.proxies,
     lowCost,
     defaultProxies,
     defaultProxiesDirect,
@@ -807,7 +838,9 @@ function main(config) {
       "find-process-mode": "off",
       "log-level": "info",
       "geodata-loader": "standard",
-      "external-controller": ":9999",
+      // Keep the controller local by default; binding :9999 would expose an
+      // unauthenticated control API when full mode is used on a LAN host.
+      "external-controller": "127.0.0.1:9999",
       "disable-keep-alive": !keepAliveEnabled,
       profile: { "store-selected": true },
     });

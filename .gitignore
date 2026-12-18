@@ -14,3 +14,6 @@ Thumbs.db
 
 # Editor
 .vscode/
+
+# Proxy Rules Studio runtime data
+workbench/.data/
