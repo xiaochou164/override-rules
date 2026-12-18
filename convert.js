@@ -15,6 +15,11 @@ SubStore 订阅转换脚本（基于你提供的版本改造）
 
 const inArg = typeof $arguments !== "undefined" ? $arguments : {};
 
+// Sub-Store does not provide a reliable client identifier. Keep Mihomo as
+// the default output, but allow a caller to request the Stash/iOS dialect
+// explicitly with `#stash=true` (or `#target=stash`).
+const stashTarget = parseBool(inArg.stash) || String(inArg.target || inArg.client || "").toLowerCase() === "stash";
+
 const loadBalance = parseBool(inArg.loadbalance) || false,
   landing = parseBool(inArg.landing) || false,
   ipv6Enabled = parseBool(inArg.ipv6) || false,
@@ -121,11 +126,13 @@ function shortCacheUrl(url) {
 }
 
 function jsDelivrUrl(path) {
-  return shortCacheUrl(`https://cdn.jsdelivr.net/gh/${path}`);
+  const match = String(path).match(/^([^/]+\/[^@]+)@([^/]+)\/(.+)$/);
+  if (!match) return shortCacheUrl(`https://gh.mondays.kdns.fr/raw.githubusercontent.com/${path}`);
+  return shortCacheUrl(`https://gh.mondays.kdns.fr/raw.githubusercontent.com/${match[1]}/${match[2]}/${match[3]}`);
 }
 
 function githubRuleMirrorUrl(path) {
-  return `https://gh-proxy.com/https://raw.githubusercontent.com/${path}`;
+  return `https://gh.mondays.kdns.fr/raw.githubusercontent.com/${path}`;
 }
 
 const ruleProviders = {
@@ -465,6 +472,80 @@ function normalizeAndDeduplicateProxies(proxies) {
   }
 
   return result;
+}
+
+function normalizeForStash(config) {
+  const stashConfig = { ...config };
+  stashConfig.proxies = (stashConfig.proxies || []).map((original) => {
+    const proxy = { ...original };
+    const type = String(proxy.type || "").toLowerCase();
+    if (type === "hysteria2" && proxy.auth === undefined && proxy.password !== undefined) {
+      proxy.auth = proxy.password;
+      delete proxy.password;
+    }
+    if (type === "vless" && proxy.sni === undefined && proxy.servername !== undefined) {
+      proxy.sni = proxy.servername;
+      delete proxy.servername;
+    }
+    if (type === "vless") {
+      delete proxy.encryption;
+      delete proxy.alterId;
+      delete proxy.cipher;
+    }
+    return proxy;
+  });
+
+  const names = stashConfig.proxies.map((proxy) => proxy.name).filter(Boolean);
+  stashConfig["proxy-groups"] = (stashConfig["proxy-groups"] || [])
+    .filter((group) => group.name !== "GLOBAL")
+    .map((group) => {
+      const next = { ...group };
+      if (next["include-all"]) {
+        const pattern = String(next.filter || "");
+        let matcher = null;
+        try { matcher = pattern ? new RegExp(pattern.replace(/^\(\?i\)/, ""), "i") : null; } catch {}
+        next.proxies = names.filter((name) => !matcher || matcher.test(name));
+      }
+      delete next["include-all"];
+      delete next.filter;
+      delete next["exclude-filter"];
+      return next;
+    });
+
+  stashConfig["rule-providers"] = Object.fromEntries(
+    Object.entries(stashConfig["rule-providers"] || {})
+      .filter(([name]) => name !== "UserRules")
+      .map(([name, provider]) => {
+        const next = { ...provider };
+        delete next.type;
+        return [name, next];
+      }),
+  );
+  stashConfig.rules = (stashConfig.rules || [])
+    .filter((rule) => !String(rule).startsWith("RULE-SET,UserRules,"));
+  if (!stashConfig.rules.includes("DOMAIN-KEYWORD,trinasolar,直连")) {
+    stashConfig.rules.splice(2, 0, "DOMAIN-KEYWORD,trinasolar,直连");
+  }
+  delete stashConfig.dns;
+  delete stashConfig.sniffer;
+  delete stashConfig.ipv6;
+  delete stashConfig["geodata-mode"];
+  delete stashConfig["geox-url"];
+  return stashConfig;
+}
+
+function rewriteGithubUrls(value) {
+  if (typeof value === "string") {
+    return value
+      .replace(/https:\/\/cdn\.jsdelivr\.net\/gh\/([^/]+\/[^@/]+)@([^/]+)\/(\S+)/g, "https://gh.mondays.kdns.fr/raw.githubusercontent.com/$1/$2/$3")
+      .replaceAll("https://cdn.jsdelivr.net/gh/", "https://gh.mondays.kdns.fr/raw.githubusercontent.com/")
+      .replaceAll("https://gh-proxy.com/https://raw.githubusercontent.com/", "https://gh.mondays.kdns.fr/raw.githubusercontent.com/");
+  }
+  if (Array.isArray(value)) return value.map(rewriteGithubUrls);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, rewriteGithubUrls(item)]));
+  }
+  return value;
 }
 
 function hasLowCost(config) {
@@ -872,5 +953,5 @@ function main(config) {
     "geox-url": geoxURL,
   });
 
-  return config;
+  return rewriteGithubUrls(stashTarget ? normalizeForStash(config) : config);
 }
