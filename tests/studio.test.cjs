@@ -127,6 +127,10 @@ test('serves the replacement frontend and persists revision-checked drafts', asy
   assert.equal(stashConfig.proxies[1].servername, undefined);
   assert.equal(stashConfig['proxy-groups'].some((group) => group['include-all'] || group.filter), false);
   assert.equal(stashConfig['proxy-groups'].some((group) => group.name === 'GLOBAL'), false);
-  assert.equal(stashConfig.dns, undefined);
+  assert.deepEqual(stashConfig.dns.nameserver, [
+    'https://doh.sundays.ink/dns-query',
+    'https://1.1.1.1/dns-query',
+    'https://dns.google/dns-query',
+  ]);
   assert.equal(stashConfig['rule-providers'].UserRules, undefined);
 });
