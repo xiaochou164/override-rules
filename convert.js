@@ -531,11 +531,12 @@ function normalizeForStash(config) {
   stashConfig.dns = {
     enable: true,
     "default-nameserver": ["system", "223.5.5.5"],
-    nameserver: [
-      "https://doh.sundays.ink/dns-query",
+    nameserver: ["https://doh.sundays.ink/dns-query"],
+    fallback: [
       "https://1.1.1.1/dns-query",
       "https://dns.google/dns-query",
     ],
+    "fallback-filter": { geoip: false },
   };
   delete stashConfig.sniffer;
   delete stashConfig.ipv6;
