@@ -28,9 +28,16 @@
 
 2025/06/17 更新：新增 JavaScript 格式覆写，支持传入参数，更易于维护，已经成为首选方式。例如，启用适用于 Mihomo、Stash、Clash Verge Rev 的链式代理：
 
-```
+```text
 https://raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/convert.js#landing=true&dialer=true&relay=false
+
+如果目标客户端是 Stash iOS，增加 `stash=true`：
+
+```text
+https://raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/convert.js#stash=true&landing=true&dialer=true&relay=false
 ```
+
+该模式会把 Hysteria2 的 `password` 映射为 `auth`、把 VLESS 的 `servername` 映射为 `sni`，展开 `include-all` 策略组，移除 Stash 不需要的 Mihomo 专用字段，并跳过格式不兼容的 `UserRules` provider。
 
 如果使用 Sub-Store 的参数设置，还需要传入 Socks5 落地参数：`socks_host`、`socks_port`，可选传入 `socks_user`、`socks_pass`、`socks_name`。
 

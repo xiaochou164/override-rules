@@ -15,6 +15,11 @@ SubStore 订阅转换脚本（基于你提供的版本改造）
 
 const inArg = typeof $arguments !== "undefined" ? $arguments : {};
 
+// Sub-Store does not provide a reliable client identifier.  Keep Mihomo as
+// the default output, but allow a caller to request the smaller Stash/iOS
+// dialect explicitly with `#stash=true` (or `#target=stash`).
+const stashTarget = parseBool(inArg.stash) || String(inArg.target || inArg.client || "").toLowerCase() === "stash";
+
 const loadBalance = parseBool(inArg.loadbalance) || false,
   landing = parseBool(inArg.landing) || false,
   ipv6Enabled = parseBool(inArg.ipv6) || false,
@@ -120,7 +125,7 @@ const ruleProviders = {
     behavior: "classical",
     format: "text",
     interval: 86400,
-    url: "https://raw.githubusercontent.com/xiaochou164/clash_rule/refs/heads/main/add_rule.txt",
+    url: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/xiaochou164/clash_rule/refs/heads/main/add_rule.txt",
     path: "./ruleset/UserRules.txt",
   },
   ADBlock: {
@@ -136,7 +141,7 @@ const ruleProviders = {
     behavior: "classical",
     format: "text",
     interval: 86400,
-    url: "https://raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/direct.txt",
+    url: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/direct.txt",
     path: "./ruleset/AutoDirect.txt",
   },
   WalletBank: {
@@ -144,7 +149,7 @@ const ruleProviders = {
     behavior: "classical",
     format: "text",
     interval: 86400,
-    url: "https://raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/ruleset/WalletBank.list",
+    url: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/ruleset/WalletBank.list",
     path: "./ruleset/WalletBank.list",
   },
   StaticResources: {
@@ -176,7 +181,7 @@ const ruleProviders = {
     behavior: "classical",
     format: "text",
     interval: 86400,
-    url: "https://cdn.jsdelivr.net/gh/powerfullz/override-rules@master/ruleset/SteamFix.list",
+    url: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/powerfullz/override-rules/master/ruleset/SteamFix.list",
     path: "./ruleset/SteamFix.list",
   },
   GoogleFCM: {
@@ -185,14 +190,14 @@ const ruleProviders = {
     interval: 86400,
     format: "text",
     path: "./ruleset/FirebaseCloudMessaging.list",
-    url: "https://cdn.jsdelivr.net/gh/powerfullz/override-rules@master/ruleset/FirebaseCloudMessaging.list",
+    url: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/powerfullz/override-rules/master/ruleset/FirebaseCloudMessaging.list",
   },
   AdditionalFilter: {
     type: "http",
     behavior: "classical",
     format: "text",
     interval: 86400,
-    url: "https://cdn.jsdelivr.net/gh/powerfullz/override-rules@master/ruleset/AdditionalFilter.list",
+    url: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/powerfullz/override-rules/master/ruleset/AdditionalFilter.list",
     path: "./ruleset/AdditionalFilter.list",
   },
   AdditionalCDNResources: {
@@ -200,7 +205,7 @@ const ruleProviders = {
     behavior: "classical",
     format: "text",
     interval: 86400,
-    url: "https://cdn.jsdelivr.net/gh/powerfullz/override-rules@master/ruleset/AdditionalCDNResources.list",
+    url: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/powerfullz/override-rules/master/ruleset/AdditionalCDNResources.list",
     path: "./ruleset/AdditionalCDNResources.list",
   },
 };
@@ -317,76 +322,76 @@ const dnsConfig2 = {
 };
 
 const geoxURL = {
-  geoip: "https://cdn.jsdelivr.net/gh/Loyalsoldier/v2ray-rules-dat@release/geoip.dat",
-  geosite: "https://cdn.jsdelivr.net/gh/Loyalsoldier/v2ray-rules-dat@release/geosite.dat",
-  mmdb: "https://cdn.jsdelivr.net/gh/Loyalsoldier/geoip@release/Country.mmdb",
-  asn: "https://cdn.jsdelivr.net/gh/Loyalsoldier/geoip@release/GeoLite2-ASN.mmdb",
+  geoip: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/geoip.dat",
+  geosite: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/geosite.dat",
+  mmdb: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Loyalsoldier/geoip/release/Country.mmdb",
+  asn: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-ASN.mmdb",
 };
 
 const countriesMeta = {
   香港: {
     pattern: "(?i)香港|港|HK|hk|Hong Kong|HongKong|hongkong|🇭🇰",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Hong_Kong.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Hong_Kong.png",
   },
   澳门: {
     pattern: "(?i)澳门|MO|Macau|🇲🇴",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Macao.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Macao.png",
   },
   台湾: {
     pattern: "(?i)台|新北|彰化|TW|Taiwan|🇹🇼",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Taiwan.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Taiwan.png",
   },
   新加坡: {
     pattern: "(?i)新加坡|坡|狮城|SG|Singapore|🇸🇬",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Singapore.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Singapore.png",
   },
   日本: {
     pattern: "(?i)日本|川日|东京|大阪|泉日|埼玉|沪日|深日|JP|Japan|🇯🇵",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Japan.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Japan.png",
   },
   韩国: {
     pattern: "(?i)KR|Korea|KOR|首尔|韩|韓|🇰🇷",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Korea.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Korea.png",
   },
   美国: {
     pattern: "(?i)美国|美|US|United States|🇺🇸",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/United_States.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/United_States.png",
   },
   加拿大: {
     pattern: "(?i)加拿大|Canada|CA|🇨🇦",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Canada.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Canada.png",
   },
   英国: {
     pattern: "(?i)英国|United Kingdom|UK|伦敦|London|🇬🇧",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/United_Kingdom.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/United_Kingdom.png",
   },
   澳大利亚: {
     pattern: "(?i)澳洲|澳大利亚|AU|Australia|🇦🇺",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Australia.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Australia.png",
   },
   德国: {
     pattern: "(?i)德国|德|DE|Germany|🇩🇪",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Germany.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Germany.png",
   },
   法国: {
     pattern: "(?i)法国|法|FR|France|🇫🇷",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/France.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/France.png",
   },
   俄罗斯: {
     pattern: "(?i)俄罗斯|俄|RU|Russia|🇷🇺",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Russia.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Russia.png",
   },
   泰国: {
     pattern: "(?i)泰国|泰|TH|Thailand|🇹🇭",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Thailand.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Thailand.png",
   },
   印度: {
     pattern: "(?i)印度|IN|India|🇮🇳",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/India.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/India.png",
   },
   马来西亚: {
     pattern: "(?i)马来西亚|马来|MY|Malaysia|🇲🇾",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Malaysia.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Malaysia.png",
   },
 };
 
@@ -447,6 +452,76 @@ function normalizeAndDeduplicateProxies(proxies) {
   }
 
   return result;
+}
+
+function normalizeForStash(config) {
+  const stashConfig = { ...config };
+  stashConfig.proxies = (stashConfig.proxies || []).map((original) => {
+    const proxy = { ...original };
+    const type = String(proxy.type || "").toLowerCase();
+
+    // Stash names these fields differently from Mihomo for imported nodes.
+    if (type === "hysteria2" && proxy.auth === undefined && proxy.password !== undefined) {
+      proxy.auth = proxy.password;
+      delete proxy.password;
+    }
+    if (type === "vless" && proxy.sni === undefined && proxy.servername !== undefined) {
+      proxy.sni = proxy.servername;
+      delete proxy.servername;
+    }
+    if (type === "vless") {
+      delete proxy.encryption;
+      delete proxy.alterId;
+      delete proxy.cipher;
+    }
+    return proxy;
+  });
+
+  // Materialize Mihomo's include-all/filter shorthand.  Stash accepts
+  // explicit members consistently across versions, while older builds can
+  // silently drop shorthand groups during a profile switch.
+  const names = stashConfig.proxies.map((proxy) => proxy.name).filter(Boolean);
+  stashConfig["proxy-groups"] = (stashConfig["proxy-groups"] || [])
+    .filter((group) => group.name !== "GLOBAL")
+    .map((group) => {
+      const next = { ...group };
+      if (next["include-all"]) {
+        const pattern = String(next.filter || "");
+        let matcher = null;
+        try { matcher = pattern ? new RegExp(pattern.replace(/^\(\?i\)/, ""), "i") : null; } catch {}
+        next.proxies = names.filter((name) => !matcher || matcher.test(name));
+      }
+      delete next["include-all"];
+      delete next.filter;
+      delete next["exclude-filter"];
+      return next;
+    });
+
+  // `type: http` is a Mihomo provider hint. Stash infers the vehicle from
+  // url/path and older Stash releases reject the explicit field.
+  stashConfig["rule-providers"] = Object.fromEntries(
+    Object.entries(stashConfig["rule-providers"] || {})
+      .filter(([name]) => name !== "UserRules")
+      .map(([name, provider]) => {
+        const next = { ...provider };
+        delete next.type;
+        return [name, next];
+      }),
+  );
+  stashConfig.rules = (stashConfig.rules || [])
+    .filter((rule) => !String(rule).startsWith("RULE-SET,UserRules,"));
+  if (!stashConfig.rules.includes("DOMAIN-KEYWORD,trinasolar,直连")) {
+    stashConfig.rules.splice(2, 0, "DOMAIN-KEYWORD,trinasolar,直连");
+  }
+
+  // DNS, sniffer and geodata are managed in Stash's app settings. Leaving
+  // Mihomo-only top-level blocks here can make a profile switch fall back.
+  delete stashConfig.dns;
+  delete stashConfig.sniffer;
+  delete stashConfig.ipv6;
+  delete stashConfig["geodata-mode"];
+  delete stashConfig["geox-url"];
+  return stashConfig;
 }
 
 function hasLowCost(config) {
@@ -595,14 +670,14 @@ function buildProxyGroups({
   return [
     {
       name: "选择节点",
-      icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Proxy.png",
+      icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Proxy.png",
       type: "select",
       proxies: defaultSelector,
     },
     cfProxies.length
       ? {
           name: "CF节点",
-          icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Cloudflare.png",
+          icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Cloudflare.png",
           type: "url-test",
           url: "https://cp.cloudflare.com/generate_204",
           interval: 60,
@@ -613,7 +688,7 @@ function buildProxyGroups({
       : null,
     {
       name: "手动选择",
-      icon: "https://cdn.jsdelivr.net/gh/shindgewongxj/WHATSINStash@master/icon/select.png",
+      icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/shindgewongxj/WHATSINStash/master/icon/select.png",
       type: "select",
       ...(chainProxies.length
         ? { proxies: [...new Set([...chainProxies, ...proxies.map((proxy) => proxy.name)])] }
@@ -624,7 +699,7 @@ function buildProxyGroups({
     landing
       ? {
           name: "前置代理",
-          icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Route.png",
+          icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Proxy.png",
           type: "select",
           proxies: frontProxySelector,
         }
@@ -632,7 +707,7 @@ function buildProxyGroups({
     landing
       ? {
           name: "落地节点",
-          icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Airport.png",
+          icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Airport.png",
           type: "select",
           "include-all": true,
           filter: "(?i)家宽|家庭|家庭宽带|商宽|商业宽带|星链|Starlink|落地",
@@ -643,14 +718,14 @@ function buildProxyGroups({
     ...(relayEnabled
       ? socksNames.map((name, index) => ({
           name: socksNames.length === 1 ? relayGroupName : `${relayGroupName}-${index + 1}`,
-          icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Route.png",
+          icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Proxy.png",
           type: "relay",
           proxies: ["前置代理", name],
         }))
       : []),
     {
       name: "故障转移",
-      icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Bypass.png",
+      icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Bypass.png",
       type: "fallback",
       url: "https://cp.cloudflare.com/generate_204",
       proxies: defaultFallback,
@@ -660,52 +735,52 @@ function buildProxyGroups({
     },
     {
       name: "静态资源",
-      icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Cloudflare.png",
+      icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Cloudflare.png",
       type: "select",
       proxies: defaultProxies,
     },
     {
       name: "AutoDirect",
-      icon: "https://cdn.jsdelivr.net/gh/xiaochou164/override-rules@master/icons/AutoDirect.png",
+      icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/xiaochou164/override-rules/master/icons/AutoDirect.png",
       type: "select",
       proxies: ["直连"],
     },
     {
       name: "钱包/银行",
-      icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Direct.png",
+      icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Direct.png",
       type: "select",
       proxies: ["直连", "选择节点", ...cfOption, "手动选择"],
     },
 
     {
       name: "AI",
-      icon: "https://cdn.jsdelivr.net/gh/powerfullz/override-rules@master/icons/chatgpt.png",
+      icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/powerfullz/override-rules/master/icons/chatgpt.png",
       type: "select",
       proxies: [...aiProxies, "手动选择"],
     },
 
     {
       name: "Google",
-      icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Google.png",
+      icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Google.png",
       type: "select",
       proxies: proxiesPreferChain,
     },
 
     {
       name: "Telegram",
-      icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Telegram.png",
+      icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Telegram.png",
       type: "select",
       proxies: defaultProxies,
     },
     {
       name: "YouTube",
-      icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/YouTube.png",
+      icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/YouTube.png",
       type: "select",
       proxies: defaultProxies,
     },
     {
       name: "X",
-      icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Twitter.png",
+      icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Twitter.png",
       type: "select",
       proxies: hasUS
         ? ["美国节点", ...defaultProxies.filter((name) => name !== "美国节点")]
@@ -713,38 +788,38 @@ function buildProxyGroups({
     },
     {
       name: "Bilibili",
-      icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/bilibili.png",
+      icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/bilibili.png",
       type: "select",
       proxies: hasTW && hasHK ? ["直连", "台湾节点", "香港节点", ...cfOption] : defaultProxiesDirect,
     },
     {
       name: "Netflix",
-      icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Netflix.png",
+      icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Netflix.png",
       type: "select",
       proxies: defaultProxies,
     },
     {
       name: "SSH(22端口)",
-      icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Server.png",
+      icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Server.png",
       type: "select",
       proxies: ["直连", "故障转移", ...availableCountryGroups, ...cfOption, "手动选择", "选择节点"],
     },
     {
       name: "直连",
-      icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Direct.png",
+      icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Direct.png",
       type: "select",
       proxies: ["DIRECT", "选择节点"],
     },
     {
       name: "广告拦截",
-      icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/AdBlack.png",
+      icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/AdBlack.png",
       type: "select",
       proxies: ["REJECT", "直连"],
     },
     lowCost
       ? {
           name: "低倍率节点",
-          icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Lab.png",
+          icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Lab.png",
           type: "url-test",
           url: "https://cp.cloudflare.com/generate_204",
           "include-all": true,
@@ -818,7 +893,7 @@ function main(config) {
 
   proxyGroups.push({
     name: "GLOBAL",
-    icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Global.png",
+    icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Global.png",
     "include-all": true,
     type: "select",
     proxies: globalProxies,
@@ -856,5 +931,5 @@ function main(config) {
     "geox-url": geoxURL,
   });
 
-  return config;
+  return stashTarget ? normalizeForStash(config) : config;
 }

@@ -107,4 +107,26 @@ test('serves the replacement frontend and persists revision-checked drafts', asy
   const relayNode = relayConfig.proxies.find((proxy) => proxy.name === 'Socks5-落地');
   assert.equal(relayNode['dialer-proxy'], undefined, 'relay 模式不得再叠加 dialer-proxy');
   assert.equal(relayConfig['proxy-groups'].find((group) => group.name === '链式-落地').type, 'relay');
+
+  const stash = await request('/api/compile', {
+    method: 'POST',
+    body: {
+      config: { proxies: [
+        { name: 'H2', type: 'hysteria2', server: 'h2.example', port: 443, password: 'secret' },
+        { name: 'VLESS', type: 'vless', server: 'v.example', port: 443, uuid: 'uuid', servername: 'sni.example', encryption: 'none', alterId: 0, cipher: 'auto' },
+        { name: '日本家宽', type: 'ss', server: 'jp.example', port: 443, cipher: 'aes-128-gcm', password: 'secret' },
+      ] },
+      arguments: { stash: true, landing: true, full: true },
+    },
+  });
+  assert.equal(stash.status, 200, await stash.clone().text());
+  const stashConfig = (await stash.json()).config;
+  assert.equal(stashConfig.proxies[0].auth, 'secret');
+  assert.equal(stashConfig.proxies[0].password, undefined);
+  assert.equal(stashConfig.proxies[1].sni, 'sni.example');
+  assert.equal(stashConfig.proxies[1].servername, undefined);
+  assert.equal(stashConfig['proxy-groups'].some((group) => group['include-all'] || group.filter), false);
+  assert.equal(stashConfig['proxy-groups'].some((group) => group.name === 'GLOBAL'), false);
+  assert.equal(stashConfig.dns, undefined);
+  assert.equal(stashConfig['rule-providers'].UserRules, undefined);
 });
