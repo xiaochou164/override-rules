@@ -30,6 +30,12 @@
 
 ```
 https://raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/convert.js#landing=true&dialer=true&relay=false
+
+Stash iOS 请增加 `stash=true`，使用 Stash 兼容输出：
+
+```text
+https://raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/convert.js#stash=true&landing=true&dialer=true&relay=false
+```
 ```
 
 如果使用 Sub-Store 的参数设置，还需要传入 Socks5 落地参数：`socks_host`、`socks_port`，可选传入 `socks_user`、`socks_pass`、`socks_name`。
