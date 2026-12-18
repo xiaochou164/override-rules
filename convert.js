@@ -526,7 +526,17 @@ function normalizeForStash(config) {
   if (!stashConfig.rules.includes("DOMAIN-KEYWORD,trinasolar,直连")) {
     stashConfig.rules.splice(2, 0, "DOMAIN-KEYWORD,trinasolar,直连");
   }
-  delete stashConfig.dns;
+  // Stash supports a native `dns` block. Keep the custom DoH as primary and
+  // use public DoH services as fallback instead of relying on app defaults.
+  stashConfig.dns = {
+    enable: true,
+    "default-nameserver": ["system", "223.5.5.5"],
+    nameserver: [
+      "https://doh.sundays.ink/dns-query",
+      "https://1.1.1.1/dns-query",
+      "https://dns.google/dns-query",
+    ],
+  };
   delete stashConfig.sniffer;
   delete stashConfig.ipv6;
   delete stashConfig["geodata-mode"];
