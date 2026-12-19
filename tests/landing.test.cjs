@@ -46,7 +46,13 @@ test('默认正则把订阅中的家宽/落地节点放进落地节点组，并�
 
   const chain = group(config, '链式代理');
   assert.equal(chain.type, 'select');
-  assert.deepEqual(chain.proxies, ['落地节点']);
+  assert.deepEqual(chain.proxies, ['落地节点', '落地到香港', '落地到日本', '落地到美国']);
+
+  // 每个有落地节点的地区生成一个「落地到X」选择组，作为链式代理的地区入口。
+  assert.deepEqual(group(config, '落地到香港').proxies, ['香港 家宽 01']);
+  assert.deepEqual(group(config, '落地到日本').proxies, ['日本家宽']);
+  assert.deepEqual(group(config, '落地到美国').proxies, ['美国 家宽']);
+  assert.equal(group(config, '落地到香港').type, 'select');
 
   // 故障转移仍以落地节点组为首选；选择节点、Google、AI 提供链式代理入口。
   assert.equal(group(config, '故障转移').proxies[0], '落地节点');
@@ -56,8 +62,39 @@ test('默认正则把订阅中的家宽/落地节点放进落地节点组，并�
   assert.equal(group(config, 'AI').proxies[0], '美国节点');
   assert.equal(group(config, 'AI').proxies.includes('链式代理'), true);
   assert.equal(group(config, 'AI').proxies.includes('落地节点'), false);
+  assert.equal(group(config, 'AI').proxies.includes('落地到美国'), false);
   assert.equal(group(config, '静态资源').proxies.includes('链式代理'), true);
   assert.equal(group(config, '手动选择').proxies[0], '链式代理');
+});
+
+test('链式代理下按落地地区生成落地到X选项', () => {
+  const proxies = [
+    ss('🇺🇸 美国原生真家宽 · CDN'),
+    ss('日本原生真家宽 · Reality'),
+    ss('AU-落地节点'),
+    ss('台湾原生真家宽 · Reality'),
+    ss('香港真家宽'),
+    ss('🇲🇾 马来西亚家宽'),
+    ss('美国 01'),
+    ss('美国 02'),
+    ss('美国 03'),
+  ];
+  const config = convert({ proxies }, { landing: true, dialer: true });
+
+  assert.deepEqual(group(config, '链式代理').proxies, [
+    '落地节点',
+    '落地到香港',
+    '落地到台湾',
+    '落地到日本',
+    '落地到美国',
+    '落地到澳大利亚',
+    '落地到马来西亚',
+  ]);
+  assert.deepEqual(group(config, '落地到美国').proxies, ['🇺🇸 美国原生真家宽 · CDN']);
+  assert.deepEqual(group(config, '落地到日本').proxies, ['日本原生真家宽 · Reality']);
+  assert.deepEqual(group(config, '落地到澳大利亚').proxies, ['AU-落地节点']);
+  assert.deepEqual(group(config, '落地到台湾').proxies, ['台湾原生真家宽 · Reality']);
+  assert.equal(node(config, 'AU-落地节点')['dialer-proxy'], '前置代理');
 });
 
 test('landing_regex 可自定义识别规则，非法正则回退默认规则', () => {
@@ -66,7 +103,7 @@ test('landing_regex 可自定义识别规则，非法正则回退默认规则', 
   const custom = convert({ proxies }, { landing: true, landing_regex: '住宅' });
   assert.deepEqual(group(custom, '落地节点').proxies, ['新加坡 住宅IP']);
   assert.equal(node(custom, '新加坡 住宅IP')['dialer-proxy'], '前置代理');
-  assert.deepEqual(group(custom, '链式代理').proxies, ['落地节点']);
+  assert.deepEqual(group(custom, '链式代理').proxies, ['落地节点', '落地到新加坡']);
   assert.equal(group(custom, 'Google').proxies[0], '链式代理');
 
   const withFlag = convert({ proxies }, { landing: true, landing_regex: '(?i)RESIDENT' });
@@ -151,7 +188,9 @@ test('landing_nodes 支持任意协议与完整字段，并进入落地节点组
 
   // 顺序：Socks5 -> 自定义落地 -> 订阅匹配节点。链式代理组默认跟随落地节点组。
   assert.deepEqual(group(config, '落地节点').proxies, ['主落地', 'HK-Res', 'JP-Res', '手动链路']);
-  assert.deepEqual(group(config, '链式代理').proxies, ['落地节点']);
+  assert.deepEqual(group(config, '链式代理').proxies, ['落地节点', '落地到香港', '落地到日本']);
+  assert.deepEqual(group(config, '落地到香港').proxies, ['HK-Res']);
+  assert.deepEqual(group(config, '落地到日本').proxies, ['JP-Res']);
   assert.equal(group(config, 'Google').proxies[0], '链式代理');
   assert.equal(group(config, 'AI').proxies.includes('链式代理'), true);
   assert.equal(config.proxies.at(-1).name, '手动链路');
@@ -214,11 +253,12 @@ test('只有订阅落地节点也能生成链式代理组；关闭 dialer/relay 
   assert.equal(node(config, '香港 家宽 01')['dialer-proxy'], '前置代理');
   assert.equal(node(config, '日本家宽')['dialer-proxy'], '前置代理');
   assert.equal(group(config, '链式代理').type, 'select');
-  assert.deepEqual(group(config, '链式代理').proxies, ['落地节点']);
+  assert.deepEqual(group(config, '链式代理').proxies, ['落地节点', '落地到香港', '落地到日本']);
   assert.equal(group(config, 'Google').proxies[0], '链式代理');
 
   const off = convert({ proxies }, { landing: true, dialer: false, relay: false });
   assert.equal(group(off, '链式代理'), undefined);
+  assert.equal(group(off, '落地到香港'), undefined);
   assert.deepEqual(group(off, '落地节点').proxies, ['香港 家宽 01', '日本家宽']);
   assert.equal(node(off, '香港 家宽 01')['dialer-proxy'], undefined);
 });
@@ -238,7 +278,8 @@ test('Stash 模式下自定义落地节点仍使用显式落地节点组并可�
 
   assert.deepEqual(group(config, '落地节点').proxies, ['Socks5-落地', 'MyH2', '香港 家宽 01']);
   assert.equal(group(config, '落地节点')['include-all'], undefined);
-  assert.deepEqual(group(config, '链式代理').proxies, ['落地节点']);
+  assert.deepEqual(group(config, '链式代理').proxies, ['落地节点', '落地到香港']);
+  assert.deepEqual(group(config, '落地到香港').proxies, ['香港 家宽 01']);
   assert.equal(group(config, 'Google').proxies[0], '链式代理');
   assert.equal(node(config, 'MyH2').auth, 'pw');
   assert.equal(node(config, 'MyH2').password, undefined);
