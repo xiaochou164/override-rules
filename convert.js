@@ -810,8 +810,8 @@ function buildProxyGroups({
       ? [...proxies.filter((proxy) => !chainNodeNameSet.has(proxy.name) && !proxy["dialer-proxy"]).map((proxy) => proxy.name), "DIRECT"]
       : ["手动选择", "DIRECT"];
 
-  // AI 分组默认使用美国节点，不包含香港节点；直接落地入口只保留
-  // 非香港的地区组，不提供包含香港落地的全量「落地节点」组。
+  // AI 分组默认使用美国节点，不直接包含「香港节点」前置组；
+  // 落地入口与原「链式代理」一致：直接显示「落地节点」和所有地区组。
   const aiExcludedGroups = new Set([
     "美国节点",
     "香港节点",
@@ -819,8 +819,6 @@ function buildProxyGroups({
     "手动选择",
     "直连",
     "DIRECT",
-    "落地节点",
-    "落地到香港",
   ]);
   const aiProxies = [
     ...(hasUS ? ["美国节点"] : []),

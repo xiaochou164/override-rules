@@ -63,8 +63,8 @@ test('默认正则把订阅中的家宽/落地节点放进落地节点组，并�
   assert.equal(group(config, 'AI').proxies[0], '美国节点');
   assert.equal(group(config, 'AI').proxies.includes('落地到美国'), true);
   assert.equal(group(config, 'AI').proxies.includes('落地到日本'), true);
-  assert.equal(group(config, 'AI').proxies.includes('落地节点'), false);
-  assert.equal(group(config, 'AI').proxies.includes('落地到香港'), false);
+  assert.equal(group(config, 'AI').proxies.includes('落地节点'), true);
+  assert.equal(group(config, 'AI').proxies.includes('落地到香港'), true);
   assert.equal(group(config, 'AI').proxies.includes('链式代理'), false);
   assert.equal(group(config, '静态资源').proxies.includes('落地到美国'), true);
   assert.equal(group(config, '手动选择').proxies[0], '落地节点');
@@ -198,8 +198,8 @@ test('landing_nodes 支持任意协议与完整字段，并进入落地节点组
   assert.deepEqual(group(config, '落地到日本').proxies, ['JP-Res']);
   assert.equal(group(config, 'Google').proxies[0], '落地节点');
   assert.equal(group(config, 'AI').proxies.includes('落地到日本'), true);
-  assert.equal(group(config, 'AI').proxies.includes('落地节点'), false);
-  assert.equal(group(config, 'AI').proxies.includes('落地到香港'), false);
+  assert.equal(group(config, 'AI').proxies.includes('落地节点'), true);
+  assert.equal(group(config, 'AI').proxies.includes('落地到香港'), true);
   assert.equal(group(config, 'AI').proxies.includes('链式代理'), false);
   assert.equal(config.proxies.at(-1).name, '手动链路');
 
