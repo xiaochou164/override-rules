@@ -36,7 +36,7 @@ test('默认正则把订阅中的家宽/落地节点放进落地节点组，并�
   assert.equal(landing['include-all'], undefined);
   assert.equal(landing.filter, undefined);
 
-  // 所有落地成员都进入链式：选中「链式代理」后按落地节点组的选择走前置 -> 落地。
+  // 所有落地成员都带 dialer-proxy：选中「链式代理」后按落地节点组的选择走前置 -> 落地。
   for (const name of landing.proxies) {
     assert.equal(node(config, name)['dialer-proxy'], '前置代理', `${name} 应带上 dialer-proxy`);
   }
@@ -46,7 +46,7 @@ test('默认正则把订阅中的家宽/落地节点放进落地节点组，并�
 
   const chain = group(config, '链式代理');
   assert.equal(chain.type, 'select');
-  assert.deepEqual(chain.proxies, ['落地节点', 'Socks5-落地', '香港 家宽 01', '日本家宽', '美国 家宽']);
+  assert.deepEqual(chain.proxies, ['落地节点']);
 
   // 故障转移仍以落地节点组为首选；选择节点、Google、AI 提供链式代理入口。
   assert.equal(group(config, '故障转移').proxies[0], '落地节点');
@@ -66,7 +66,7 @@ test('landing_regex 可自定义识别规则，非法正则回退默认规则', 
   const custom = convert({ proxies }, { landing: true, landing_regex: '住宅' });
   assert.deepEqual(group(custom, '落地节点').proxies, ['新加坡 住宅IP']);
   assert.equal(node(custom, '新加坡 住宅IP')['dialer-proxy'], '前置代理');
-  assert.deepEqual(group(custom, '链式代理').proxies, ['落地节点', '新加坡 住宅IP']);
+  assert.deepEqual(group(custom, '链式代理').proxies, ['落地节点']);
   assert.equal(group(custom, 'Google').proxies[0], '链式代理');
 
   const withFlag = convert({ proxies }, { landing: true, landing_regex: '(?i)RESIDENT' });
@@ -151,7 +151,7 @@ test('landing_nodes 支持任意协议与完整字段，并进入落地节点组
 
   // 顺序：Socks5 -> 自定义落地 -> 订阅匹配节点。链式代理组默认跟随落地节点组。
   assert.deepEqual(group(config, '落地节点').proxies, ['主落地', 'HK-Res', 'JP-Res', '手动链路']);
-  assert.deepEqual(group(config, '链式代理').proxies, ['落地节点', '主落地', 'HK-Res', 'JP-Res', '手动链路']);
+  assert.deepEqual(group(config, '链式代理').proxies, ['落地节点']);
   assert.equal(group(config, 'Google').proxies[0], '链式代理');
   assert.equal(group(config, 'AI').proxies.includes('链式代理'), true);
   assert.equal(config.proxies.at(-1).name, '手动链路');
@@ -169,7 +169,7 @@ test('只配置 landing_nodes 时也能启用链式，且 JSON 字符串与对�
     const config = convert({ proxies }, { landing: true, landing_nodes });
     assert.equal(node(config, 'HomeExit')['dialer-proxy'], '前置代理');
     assert.deepEqual(group(config, '落地节点').proxies, ['HomeExit']);
-    assert.deepEqual(group(config, '链式代理').proxies, ['落地节点', 'HomeExit']);
+    assert.deepEqual(group(config, '链式代理').proxies, ['落地节点']);
     assert.equal(group(config, 'Google').proxies[0], '链式代理');
     assert.equal(group(config, '前置代理').name, '前置代理');
   }
@@ -214,7 +214,7 @@ test('只有订阅落地节点也能生成链式代理组；关闭 dialer/relay 
   assert.equal(node(config, '香港 家宽 01')['dialer-proxy'], '前置代理');
   assert.equal(node(config, '日本家宽')['dialer-proxy'], '前置代理');
   assert.equal(group(config, '链式代理').type, 'select');
-  assert.deepEqual(group(config, '链式代理').proxies, ['落地节点', '香港 家宽 01', '日本家宽']);
+  assert.deepEqual(group(config, '链式代理').proxies, ['落地节点']);
   assert.equal(group(config, 'Google').proxies[0], '链式代理');
 
   const off = convert({ proxies }, { landing: true, dialer: false, relay: false });
@@ -238,7 +238,7 @@ test('Stash 模式下自定义落地节点仍使用显式落地节点组并可�
 
   assert.deepEqual(group(config, '落地节点').proxies, ['Socks5-落地', 'MyH2', '香港 家宽 01']);
   assert.equal(group(config, '落地节点')['include-all'], undefined);
-  assert.deepEqual(group(config, '链式代理').proxies, ['落地节点', 'Socks5-落地', 'MyH2', '香港 家宽 01']);
+  assert.deepEqual(group(config, '链式代理').proxies, ['落地节点']);
   assert.equal(group(config, 'Google').proxies[0], '链式代理');
   assert.equal(node(config, 'MyH2').auth, 'pw');
   assert.equal(node(config, 'MyH2').password, undefined);

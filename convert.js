@@ -847,17 +847,16 @@ function buildProxyGroups({
       : null,
 
     // 「链式代理」：选中它 = 前置代理 -> 当前「落地节点」组的选择。
-    // dialer 模式：select 组，落地节点自身带 dialer-proxy: 前置代理；
+    // dialer 模式：select 组，只包含「落地节点」组；落地节点自身带 dialer-proxy: 前置代理。
     // relay 模式：relay 组，显式串起「前置代理」和「落地节点」。
-    // 默认第一项是「落地节点」组，因此切换落地节点组的选择会实时生效；
-    // 也可以在该组里直接指定某个落地节点，覆盖落地节点组的选择。
+    // dialer 模式不重复列出每个落地节点，切换落地请在「落地节点」组中选择。
     chainGroupEnabled
       ? dialerOn
         ? {
             name: "链式代理",
             icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Route.png",
             type: "select",
-            proxies: ["落地节点", ...landingGroupMembers],
+            proxies: ["落地节点"],
           }
         : {
             name: "链式代理",
