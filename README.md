@@ -38,7 +38,7 @@ https://raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/con
 ```
 ```
 
-如果使用 Sub-Store 的参数设置，还需要传入 Socks5 落地参数：`socks_host`、`socks_port`，可选传入 `socks_user`、`socks_pass`、`socks_name`。
+如果使用 Sub-Store 的参数设置，可以传入 Socks5 落地参数：`socks_host`、`socks_port`，可选传入 `socks_user`、`socks_pass`、`socks_name`；不传时则由订阅中匹配 `landing_regex` 的节点作为落地候选（在「落地节点」组里选择）。
 
 传入多个参数时，用`&`分隔，例如`landing=true&dialer=true&relay=false`。
 
@@ -100,7 +100,17 @@ convert.js#landing=true&dialer=true&relay=false
 ]
 ```
 
-每个通过 `socks_host` / `socks_nodes` 注入的 Socks5 落地节点都会自动设置 `dialer-proxy: "前置代理"`，并加入 AI/Google 的自动故障转移。
+每个通过 `socks_host` / `socks_nodes` 注入的 Socks5 落地节点都会自动设置 `dialer-proxy: "前置代理"`，并加入「落地节点」组。AI/Google 不再直接列出具体落地节点，而是提供统一的「链式代理」入口。
+
+#### 「链式代理」策略组
+
+开启 `landing=true` 且使用 `dialer` 或 `relay` 时，会生成名为「链式代理」的策略组：
+
+- **dialer 模式（默认）**：`select` 组，默认第一项是「落地节点」组。选中「链式代理」后，实际链路为当前「前置代理」→ 当前「落地节点」组选中的节点；也可以直接在「链式代理」组内指定某个落地节点来覆盖落地节点组的选择。
+- **relay 模式**：`relay` 组，显式串联 `前置代理` 和 `落地节点` 两个组。
+- 在 dialer 模式下，所有会进入「落地节点」组的节点都会自动带上 `dialer-proxy: "前置代理"`，因此无论落地节点组当前选的是 Socks5、自定义节点还是订阅里的家宽节点，都会先经过前置代理。
+- 入口：AI、Google、选择节点、手动选择，以及使用默认候选列表的静态资源、Telegram、YouTube、X、Netflix 等分组都会出现「链式代理」选项；Google 默认优先使用它，AI 仍默认美国节点，需要时在 AI 组里手动选中「链式代理」。
+- 如果想完全不启用链式，传入 `dialer=false&relay=false`，此时不会生成「链式代理」组，也不会给落地节点添加 `dialer-proxy`。
 
 #### 自定义任意协议的落地节点（landing_nodes）
 
@@ -116,7 +126,7 @@ convert.js#landing=true&dialer=true&relay=false
 - 开启 `landing=true` 且 `dialer=true` 时，这些节点会自动加上 `dialer-proxy: "前置代理"`；如果节点自身已显式填写 `dialer-proxy`，则保留你的配置；
 - 自定义节点即使名字不匹配 `landing_regex`，也会进入「落地节点」策略组；
 - 与订阅节点同名时跳过，不会覆盖订阅里的节点；
-- `relay=true` 时，每个自定义落地节点也会各生成一个 `链式-落地-N` relay 组（只有一个落地节点时仍叫 `链式-落地`）。
+- `relay=true` 时，除了「链式代理」relay 组之外，每个显式配置的落地节点仍会各生成一个 `链式-落地-N` relay 组（只有一个落地节点时仍叫 `链式-落地`），用于兼容。
 
 #### 自定义落地节点识别（landing_regex）
 
@@ -135,12 +145,18 @@ landing_regex=家宽|住宅
 > 通过 URL 传参时记得对中文和 `|` 做 URL 编码；在 Sub-Store 的参数设置里直接填写即可。
 
 - 名称匹配的订阅节点会自动加入「落地节点」策略组，并从国家组中排除；
-- 订阅中的落地节点默认**不**自动添加 `dialer-proxy`，需要手动在「落地节点」组里切换对应节点才会使用（`日本家宽` 保留原有的自动链式兼容）；
+- 在 `landing=true&dialer=true` 时，订阅中匹配的落地节点也会自动添加 `dialer-proxy: "前置代理"`，这样「链式代理」组选择任意落地都能走前置 → 落地（此前只有 `日本家宽` 有单独的自动链式兼容）。不想要自动 dialer-proxy 时可改用 `relay=true`（走 relay 组）；要完全不链式则使用 `dialer=false&relay=false`；
 - 「落地节点」组成员顺序为：`socks_host`/`socks_nodes` 注入的 Socks5 → `landing_nodes` 自定义节点 → 订阅中名称匹配的节点。所以默认出口仍然是第一个 Socks5 落地；没有 Socks5 时才以第一个自定义落地节点为默认。
 
-如需兼容仍依赖 Clash Meta `relay` 策略组的旧客户端，可显式使用 `relay=true`。此时会额外生成「链式-落地」策略组：
+如需兼容仍依赖 Clash Meta `relay` 策略组的旧客户端，可显式使用 `relay=true`。此时会额外生成新的「链式代理」relay 组（跟随「落地节点」组选择），并保留每个显式配置落地节点的「链式-落地」relay 组：
 
 ```yaml
+- name: 链式代理
+  type: relay
+  proxies:
+    - 前置代理
+    - 落地节点
+
 - name: 链式-落地
   type: relay
   proxies:
