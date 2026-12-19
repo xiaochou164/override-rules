@@ -30,8 +30,11 @@ const loadBalance = parseBool(inArg.loadbalance) || false,
 
 // 链式实现方式开关：默认使用 Mihomo/Stash 推荐的 dialer-proxy，关闭已弃用的 relay。
 // 如需兼容旧版 Clash Meta，可显式传入 relay=true。
-const dialerEnabled = inArg.dialer === undefined ? true : parseBool(inArg.dialer);
 const relayEnabledArg = inArg.relay === undefined ? false : parseBool(inArg.relay);
+// Relay and dialer-proxy are alternative chain implementations. When relay is
+// explicitly enabled, disable the default dialer unless the caller explicitly
+// opts into both (which is unsupported by Mihomo and can double-chain).
+const dialerEnabled = relayEnabledArg ? false : (inArg.dialer === undefined ? true : parseBool(inArg.dialer));
 
 // ---- Socks5 落地参数（Sub-Store arguments 传入）----
 // 兼容旧的单节点参数，同时支持 socks_nodes JSON 配置多个落地节点。
@@ -852,13 +855,13 @@ function buildProxyGroups({
       ? dialerOn
         ? {
             name: "链式代理",
-            icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Route.png",
+            icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Route.png",
             type: "select",
             proxies: ["落地节点", ...landingGroupMembers],
           }
         : {
             name: "链式代理",
-            icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Route.png",
+            icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Route.png",
             type: "relay",
             proxies: ["前置代理", "落地节点"],
           }

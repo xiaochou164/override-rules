@@ -46,7 +46,7 @@ https://raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/con
 
 - `loadbalance`: 启用负载均衡 (默认false)
 - `landing`: 启用落地节点功能 (默认false)
-- `dialer` / `relay`: 链式代理实现方式，默认 `dialer=true`、`relay=false`（详见下文）
+- `dialer` / `relay`: 链式代理实现方式，默认 `dialer=true`、`relay=false`；显式 `relay=true` 时会关闭 dialer，避免双重链式（详见下文）
 - `landing_nodes`: 自定义任意协议的落地节点 JSON，详见“[自定义任意协议的落地节点](#自定义任意协议的落地节点landing_nodes)”
 - `landing_regex`: 自定义落地节点识别正则，详见“[自定义落地节点识别](#自定义落地节点识别landing_regex)”
 - `ipv6`: 启用 IPv6 支持 (默认false)
