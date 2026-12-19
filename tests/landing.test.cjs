@@ -1,0 +1,206 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { convert: runConvert } = require('../workbench/convert-runner.js');
+
+// convert-runner 在 vm 沙箱里执行脚本，返回对象来自另一个 realm；
+// 统一走一遍 JSON 往返，便于用 deepEqual 做结构比较。
+const convert = (config, args) => JSON.parse(JSON.stringify(runConvert(config, args)));
+
+const group = (config, name) => config['proxy-groups'].find((item) => item.name === name);
+const node = (config, name) => config.proxies.find((item) => item.name === name);
+
+function ss(name, server = `${name}.example.com`) {
+  return { name, type: 'ss', server, port: 443, cipher: 'aes-256-gcm', password: 'secret' };
+}
+
+test('默认正则把订阅中的家宽/落地节点放进落地节点组，但仍以 Socks5 为默认出口', () => {
+  const config = convert(
+    {
+      proxies: [
+        ss('香港 家宽 01'),
+        ss('日本家宽'),
+        ss('美国 家宽'),
+        ss('美国 01'),
+        ss('美国 02'),
+        ss('美国 03'),
+        ss('新加坡 01'),
+      ],
+    },
+    { landing: true, dialer: true, socks_host: '127.0.0.1', socks_port: 1080 },
+  );
+
+  const landing = group(config, '落地节点');
+  assert.deepEqual(landing.proxies, ['Socks5-落地', '香港 家宽 01', '日本家宽', '美国 家宽']);
+  assert.equal(landing['include-all'], undefined);
+  assert.equal(landing.filter, undefined);
+
+  // 订阅中的家宽节点不会自动成为链式节点（保持旧行为），Socks5 仍是链式出口首选。
+  assert.equal(node(config, '香港 家宽 01')['dialer-proxy'], undefined);
+  assert.equal(node(config, '美国 家宽')['dialer-proxy'], undefined);
+  assert.equal(node(config, '日本家宽')['dialer-proxy'], '前置代理', '保持旧的特殊兼容');
+  assert.equal(node(config, 'Socks5-落地')['dialer-proxy'], '前置代理');
+
+  // 家宽节点不参与国家组。
+  assert.deepEqual(group(config, '美国节点').proxies, ['美国 01', '美国 02', '美国 03']);
+
+  // 故障转移与 Google 默认出口仍是 Socks5 落地。
+  assert.equal(group(config, '故障转移').proxies[0], '落地节点');
+  assert.equal(group(config, '选择节点').proxies.includes('落地节点'), true);
+  assert.equal(group(config, 'Google').proxies[0], 'Socks5-落地');
+  assert.equal(group(config, 'AI').proxies.includes('落地节点'), false);
+});
+
+test('landing_regex 可自定义识别规则，非法正则回退默认规则', () => {
+  const proxies = [ss('香港 家宽 01'), ss('新加坡 住宅IP'), ss('residential 01'), ss('美国 01')];
+
+  const custom = convert({ proxies }, { landing: true, landing_regex: '住宅' });
+  assert.deepEqual(group(custom, '落地节点').proxies, ['新加坡 住宅IP']);
+
+  const withFlag = convert({ proxies }, { landing: true, landing_regex: '(?i)RESIDENT' });
+  assert.deepEqual(group(withFlag, '落地节点').proxies, ['residential 01']);
+
+  const fallback = convert({ proxies }, { landing: true, landing_regex: '([' });
+  assert.deepEqual(group(fallback, '落地节点').proxies, ['香港 家宽 01']);
+});
+
+test('landing_nodes 支持任意协议与完整字段，并进入落地节点组和链式出口', () => {
+  const config = convert(
+    {
+      proxies: [
+        ss('香港 01'),
+        ss('香港 02'),
+        ss('香港 03'),
+        ss('美国 01'),
+        ss('美国 02'),
+        ss('美国 03'),
+      ],
+    },
+    {
+      landing: true,
+      dialer: true,
+      socks_host: '127.0.0.1',
+      socks_port: 1080,
+      socks_name: '主落地',
+      landing_nodes: [
+        {
+          name: 'HK-Res',
+          type: 'trojan',
+          server: 'hk-res.example.com',
+          port: 443,
+          password: 'trojan-secret',
+          sni: 'hk-res.example.com',
+          udp: true,
+          'skip-cert-verify': false,
+        },
+        {
+          name: 'JP-Res',
+          type: 'vmess',
+          server: 'jp-res.example.com',
+          port: 8443,
+          uuid: 'uuid-1',
+          alterId: 0,
+          cipher: 'auto',
+          tls: true,
+          'ws-opts': { path: '/ws', headers: { Host: 'jp-res.example.com' } },
+        },
+        {
+          name: '手动链路',
+          type: 'ss',
+          server: 'manual.example.com',
+          port: 443,
+          cipher: 'aes-128-gcm',
+          password: 'p',
+          'dialer-proxy': '自定义前置',
+        },
+        { name: '缺服务器', type: 'ss', port: 443 },
+        { name: 'HK-Res', type: 'ss', server: 'dup.example.com', port: 443, cipher: 'aes-128-gcm', password: 'p' },
+      ],
+    },
+  );
+
+  const hk = node(config, 'HK-Res');
+  assert.equal(hk.type, 'trojan');
+  assert.equal(hk.password, 'trojan-secret');
+  assert.equal(hk.udp, true);
+  assert.equal(hk['skip-cert-verify'], false);
+  assert.equal(hk['dialer-proxy'], '前置代理');
+
+  const jp = node(config, 'JP-Res');
+  assert.equal(jp.type, 'vmess');
+  assert.equal(jp.port, 8443);
+  assert.deepEqual(jp['ws-opts'], { path: '/ws', headers: { Host: 'jp-res.example.com' } });
+  assert.equal(jp['dialer-proxy'], '前置代理');
+
+  assert.equal(node(config, '手动链路')['dialer-proxy'], '自定义前置', '显式 dialer-proxy 不应被覆盖');
+  assert.equal(node(config, '缺服务器'), undefined);
+  assert.equal(config.proxies.filter((item) => item.name === 'HK-Res').length, 1);
+
+  // 顺序：Socks5 -> 自定义落地 -> 订阅匹配节点。默认仍是 Socks5。
+  assert.deepEqual(group(config, '落地节点').proxies, ['主落地', 'HK-Res', 'JP-Res', '手动链路']);
+  assert.equal(group(config, 'Google').proxies[0], '主落地');
+  assert.equal(config.proxies.at(-1).name, '手动链路');
+
+  // 自定义节点即使名字匹配国家正则，也不混进国家组。
+  assert.deepEqual(group(config, '香港节点').proxies, ['香港 01', '香港 02', '香港 03']);
+  assert.deepEqual(group(config, '美国节点').proxies, ['美国 01', '美国 02', '美国 03']);
+});
+
+test('只配置 landing_nodes 时也能启用链式，且 JSON 字符串与对象数组均支持', () => {
+  const custom = { name: 'HomeExit', type: 'ss', server: 'home.example.com', port: 443, cipher: 'aes-256-gcm', password: 'p' };
+  const proxies = [ss('美国 01'), ss('美国 02'), ss('美国 03')];
+
+  for (const landing_nodes of [JSON.stringify([custom]), [custom]]) {
+    const config = convert({ proxies }, { landing: true, landing_nodes });
+    assert.equal(node(config, 'HomeExit')['dialer-proxy'], '前置代理');
+    assert.deepEqual(group(config, '落地节点').proxies, ['HomeExit']);
+    assert.equal(group(config, 'Google').proxies[0], 'HomeExit');
+    assert.equal(group(config, '前置代理').name, '前置代理');
+  }
+
+  const notLanding = convert({ proxies }, { landing: false, landing_nodes: [custom] });
+  assert.equal(node(notLanding, 'HomeExit')['dialer-proxy'], undefined);
+  assert.equal(group(notLanding, '落地节点'), undefined);
+});
+
+test('relay 模式为每个自定义落地节点生成独立 relay 组且不叠加 dialer-proxy', () => {
+  const custom = { name: 'HomeExit', type: 'ss', server: 'home.example.com', port: 443, cipher: 'aes-256-gcm', password: 'p' };
+
+  const mixed = convert(
+    { proxies: [ss('美国 01')] },
+    { landing: true, relay: true, socks_host: '127.0.0.1', landing_nodes: JSON.stringify([custom]) },
+  );
+  assert.equal(node(mixed, 'HomeExit')['dialer-proxy'], undefined);
+  assert.equal(node(mixed, 'Socks5-落地')['dialer-proxy'], undefined);
+  assert.deepEqual(
+    mixed['proxy-groups'].filter((item) => item.type === 'relay').map((item) => item.proxies),
+    [['前置代理', 'Socks5-落地'], ['前置代理', 'HomeExit']],
+  );
+  assert.equal(group(mixed, 'Google').proxies[0], '链式-落地-1');
+
+  const onlyCustom = convert({ proxies: [ss('美国 01')] }, { landing: true, relay: true, landing_nodes: [custom] });
+  assert.deepEqual(onlyCustom['proxy-groups'].filter((item) => item.type === 'relay').map((item) => item.name), ['链式-落地']);
+  assert.equal(group(onlyCustom, 'Google').proxies[0], '链式-落地');
+});
+
+test('Stash 模式下自定义落地节点仍使用显式落地节点组并可正常转换字段', () => {
+  const config = convert(
+    { proxies: [ss('美国 01'), ss('香港 家宽 01')] },
+    {
+      landing: true,
+      stash: true,
+      socks_host: '127.0.0.1',
+      landing_nodes: JSON.stringify([
+        { name: 'MyH2', type: 'hysteria2', server: 'h2.example.com', port: 443, password: 'pw' },
+      ]),
+    },
+  );
+
+  assert.deepEqual(group(config, '落地节点').proxies, ['Socks5-落地', 'MyH2', '香港 家宽 01']);
+  assert.equal(group(config, '落地节点')['include-all'], undefined);
+  assert.equal(node(config, 'MyH2').auth, 'pw');
+  assert.equal(node(config, 'MyH2').password, undefined);
+  assert.equal(node(config, 'MyH2')['dialer-proxy'], '前置代理');
+  assert.equal(config['proxy-groups'].some((item) => item['include-all'] || item.filter), false);
+});

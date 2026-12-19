@@ -72,15 +72,82 @@ function parseSocksNodes() {
 const socksNodes = parseSocksNodes();
 const socksNames = socksNodes.map((node) => node.name);
 
+// ---- 自定义落地节点（landing_nodes JSON）----
+// 与 socks_nodes 不同，landing_nodes 接受任意 Clash/Mihomo 代理节点定义：
+// 除 name/type/server/port 外，其余字段（cipher、uuid、tls、ws-opts 等）原样透传。
+// 可传 JSON 数组、单个对象，或它们的 JSON 字符串。
+function parseLandingNodes() {
+  const raw = inArg.landing_nodes;
+  let parsed;
+  if (Array.isArray(raw)) {
+    parsed = raw;
+  } else if (raw && typeof raw === "object") {
+    parsed = [raw];
+  } else {
+    const text = String(raw || "").trim();
+    if (!text) return [];
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return [];
+    }
+  }
+
+  const list = Array.isArray(parsed) ? parsed : [parsed];
+  const seen = new Set();
+  return list
+    .map((item, index) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+      const node = { ...item };
+      node.name = String(item.name || `自定义落地-${index + 1}`).trim();
+      node.type = String(item.type || "").trim();
+      node.server = String(item.server || "").trim();
+      node.port = Number(item.port);
+      if (!node.name || !node.type || !node.server) return null;
+      if (!Number.isInteger(node.port) || node.port < 1 || node.port > 65535) return null;
+      if (seen.has(node.name)) return null;
+      seen.add(node.name);
+      return node;
+    })
+    .filter(Boolean);
+}
+
+const landingNodes = parseLandingNodes();
+const landingNodeNames = landingNodes.map((node) => node.name);
+
+// 落地节点识别正则：默认沿用原先的“家宽/家庭/商宽/星链/落地”规则，
+// 也可以通过 landing_regex（别名 landing_filter）自定义。
+const DEFAULT_LANDING_PATTERN = "家宽|家庭|家庭宽带|商宽|商业宽带|星链|Starlink|落地";
+function resolveLandingPattern() {
+  const candidate = String(inArg.landing_regex || inArg.landing_filter || "")
+    .trim()
+    .replace(/^\(\?i\)/, "");
+  if (!candidate) return DEFAULT_LANDING_PATTERN;
+  try {
+    new RegExp(candidate, "i");
+    return candidate;
+  } catch {
+    return DEFAULT_LANDING_PATTERN;
+  }
+}
+const landingPattern = resolveLandingPattern();
+const landingFilter = `(?i)${landingPattern}`;
+const landingRegex = new RegExp(landingPattern, "i");
+
+// socks_nodes 与 landing_nodes 都是显式配置的链式落地节点，保持 socks 在前，
+// 这样未手动切换「落地节点」组时默认出口仍是 Socks5（与旧行为一致）。
+const chainNodeNames = [...new Set([...socksNames, ...landingNodeNames])];
+const chainNodeNameSet = new Set(chainNodeNames);
+
 // relay 组名（单落地时保持旧名称，多落地时每个落地一个 relay 组）
 const relayGroupName = "链式-落地";
 
 function isDialerEnabled() {
-  return dialerEnabled && landing && socksNodes.length > 0;
+  return dialerEnabled && landing && chainNodeNames.length > 0;
 }
 
 function isRelayEnabled() {
-  return relayEnabledArg && landing && socksNodes.length > 0;
+  return relayEnabledArg && landing && chainNodeNames.length > 0;
 }
 
 function buildBaseLists({ landing, lowCost, countryInfo, countryNames, hasCF }) {
@@ -544,7 +611,6 @@ function hasLowCost(config) {
 
 function parseCountries(config) {
   const proxies = config.proxies || [];
-  const ispRegex = /家宽|家庭|家庭宽带|商宽|商业宽带|星链|Starlink|落地/i;
 
   const countryCounts = Object.create(null);
 
@@ -555,7 +621,8 @@ function parseCountries(config) {
 
   for (const proxy of proxies) {
     const name = proxy.name || "";
-    if (ispRegex.test(name)) continue;
+    // 链式落地节点（自定义/注入的）与名称匹配落地正则的节点都不参与国家分组计数。
+    if (chainNodeNameSet.has(name) || landingRegex.test(name)) continue;
 
     for (const [country, regex] of Object.entries(compiledRegex)) {
       if (regex.test(name)) {
@@ -585,9 +652,7 @@ function buildCountryProxyGroups(countryList) {
         icon: countriesMeta[country].icon,
         "include-all": true,
         filter: pattern,
-        "exclude-filter": landing
-          ? "(?i)家宽|家庭|家庭宽带|商宽|商业宽带|星链|Starlink|落地"
-          : "",
+        "exclude-filter": landing ? landingFilter : "",
         type: loadBalance ? "load-balance" : "url-test",
       };
 
@@ -607,7 +672,8 @@ function buildCountryProxyGroups(countryList) {
   return countryProxyGroups;
 }
 
-function materializeCountryGroups(groups, proxyNames) {
+function materializeCountryGroups(groups, proxyNames, excludedNames = []) {
+  const excluded = new Set(excludedNames);
   for (const group of groups) {
     const filter = String(group.filter || "").replace(/^\(\?i\)/, "");
     const exclude = String(group["exclude-filter"] || "").replace(/^\(\?i\)/, "");
@@ -619,12 +685,27 @@ function materializeCountryGroups(groups, proxyNames) {
     } catch {
       continue;
     }
-    group.proxies = proxyNames.filter((name) => matcher?.test(name) && !excludeMatcher?.test(name));
+    group.proxies = proxyNames.filter(
+      (name) => !excluded.has(name) && matcher?.test(name) && !excludeMatcher?.test(name),
+    );
     delete group["include-all"];
     delete group.filter;
     delete group["exclude-filter"];
   }
   return groups.filter((group) => Array.isArray(group.proxies) && group.proxies.length > 0);
+}
+
+// 「落地节点」组的显式成员顺序：Socks5 落地 -> 自定义落地节点 -> 订阅中名称匹配的节点。
+// 显式列出成员，保证自定义节点即使名字不匹配 landing_regex 也能进入该组，
+// 同时默认选中项仍然优先是 Socks5 落地。
+function buildLandingGroupMembers(proxyNames) {
+  const available = new Set(proxyNames);
+  const ordered = [
+    ...socksNames,
+    ...landingNodeNames,
+    ...proxyNames.filter((name) => landingRegex.test(name)),
+  ];
+  return [...new Set(ordered.filter((name) => available.has(name)))];
 }
 
 function buildProxyGroups({
@@ -637,6 +718,7 @@ function buildProxyGroups({
   defaultProxiesDirect,
   defaultSelector,
   defaultFallback,
+  landingGroupMembers = [],
 }) {
   const hasTW = countryList.includes("台湾");
   const hasHK = countryList.includes("香港");
@@ -645,8 +727,10 @@ function buildProxyGroups({
   const relayEnabled = isRelayEnabled();
   const dialerOn = isDialerEnabled();
 
-  const relayNames = socksNames.map((_, index) => socksNames.length === 1 ? relayGroupName : `${relayGroupName}-${index + 1}`);
-  const chainProxies = relayEnabled ? relayNames : dialerOn ? socksNames : [];
+  const relayNames = chainNodeNames.map((_, index) =>
+    chainNodeNames.length === 1 ? relayGroupName : `${relayGroupName}-${index + 1}`,
+  );
+  const chainProxies = relayEnabled ? relayNames : dialerOn ? chainNodeNames : [];
   const usesFrontProxy = chainProxies.length > 0 ||
     proxies.some((proxy) => proxy["dialer-proxy"] === "前置代理");
   const proxiesPreferChain = [...chainProxies, ...defaultProxies];
@@ -656,7 +740,7 @@ function buildProxyGroups({
   const frontProxySelector = availableCountryGroups.length
     ? availableCountryGroups
     : usesFrontProxy
-      ? [...proxies.filter((proxy) => !socksNames.includes(proxy.name) && !proxy["dialer-proxy"]).map((proxy) => proxy.name), "DIRECT"]
+      ? [...proxies.filter((proxy) => !chainNodeNameSet.has(proxy.name) && !proxy["dialer-proxy"]).map((proxy) => proxy.name), "DIRECT"]
       : ["手动选择", "DIRECT"];
 
   // AI 分组默认使用美国节点，不包含香港节点。
@@ -704,7 +788,8 @@ function buildProxyGroups({
         : { "include-all": true }),
     },
 
-    // landing 模式：第一跳（前置代理）与机场落地分组（你原本的逻辑保留）
+    // landing 模式：第一跳（前置代理）与落地节点分组。
+    // 落地节点组显式列出成员，顺序为 Socks5 落地 -> 自定义落地 -> 订阅中匹配的节点。
     landing
       ? {
           name: "前置代理",
@@ -713,20 +798,19 @@ function buildProxyGroups({
           proxies: frontProxySelector,
         }
       : null,
-    landing
+    landing && landingGroupMembers.length
       ? {
           name: "落地节点",
           icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Airport.png",
           type: "select",
-          "include-all": true,
-          filter: "(?i)家宽|家庭|家庭宽带|商宽|商业宽带|星链|Starlink|落地",
+          proxies: landingGroupMembers,
         }
       : null,
 
     // 兼容：每个落地节点单独生成 relay 组，避免多个落地被错误串成多跳链路。
     ...(relayEnabled
-      ? socksNames.map((name, index) => ({
-          name: socksNames.length === 1 ? relayGroupName : `${relayGroupName}-${index + 1}`,
+      ? chainNodeNames.map((name, index) => ({
+          name: chainNodeNames.length === 1 ? relayGroupName : `${relayGroupName}-${index + 1}`,
           icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Proxy.png",
           type: "relay",
           proxies: ["前置代理", name],
@@ -870,21 +954,39 @@ function main(config) {
     config.proxies.push(node);
   }
 
+  // 注入自定义落地节点（landing_nodes）：任意协议、完整字段透传。
+  // 与 socks_nodes 相同，遇到同名节点时跳过，避免产生重名代理。
+  for (const landingNode of landingNodes) {
+    config.proxies = config.proxies || [];
+    if (config.proxies.some((p) => p && p.name === landingNode.name)) continue;
+
+    const node = { ...landingNode };
+    // 自定义落地节点同样作为链式第二跳，默认经前置代理拨号。
+    // 若调用方显式提供了 dialer-proxy，则保留调用方的配置。
+    if (isDialerEnabled() && node["dialer-proxy"] === undefined) {
+      node["dialer-proxy"] = "前置代理";
+    }
+    config.proxies.push(node);
+  }
+
   const countryInfo = parseCountries(config);
   const lowCost = hasLowCost(config);
   const proxyNames = config.proxies.map((proxy) => proxy.name);
   const cfProxies = proxyNames.filter((name) => /^(?:CF(?:电信优选|[\s_-])|Cloudflare\b)/i.test(name));
+  const landingGroupMembers = landing ? buildLandingGroupMembers(proxyNames) : [];
+  const hasLandingGroup = landing && landingGroupMembers.length > 0;
 
-  const initialLists = buildBaseLists({ landing, lowCost, countryInfo });
+  const initialLists = buildBaseLists({ landing: hasLandingGroup, lowCost, countryInfo });
   const initialCountryList = initialLists.countryGroupNames;
 
   let countryProxyGroups = materializeCountryGroups(
     buildCountryProxyGroups(initialCountryList.map((n) => n.replace(/节点$/, ""))),
     proxyNames,
+    chainNodeNames,
   );
   const usableCountryNames = countryProxyGroups.map((group) => group.name);
   const { defaultProxies, defaultProxiesDirect, defaultSelector, defaultFallback } =
-    buildBaseLists({ landing, lowCost, countryInfo, countryNames: usableCountryNames, hasCF: cfProxies.length > 0 });
+    buildBaseLists({ landing: hasLandingGroup, lowCost, countryInfo, countryNames: usableCountryNames, hasCF: cfProxies.length > 0 });
 
   const proxyGroups = buildProxyGroups({
     countryList: usableCountryNames.map((n) => n.replace(/节点$/, "")),
@@ -896,6 +998,7 @@ function main(config) {
     defaultProxiesDirect,
     defaultSelector,
     defaultFallback,
+    landingGroupMembers,
   });
 
   const globalProxies = proxyGroups.map((item) => item.name);

@@ -47,6 +47,9 @@ https://raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/con
 
 - `loadbalance`: 启用负载均衡 (默认false)
 - `landing`: 启用落地节点功能 (默认false)
+- `dialer` / `relay`: 链式代理实现方式，默认 `dialer=true`、`relay=false`（详见下文）
+- `landing_nodes`: 自定义任意协议的落地节点 JSON，详见“[自定义任意协议的落地节点](#自定义任意协议的落地节点landing_nodes)”
+- `landing_regex`: 自定义落地节点识别正则，详见“[自定义落地节点识别](#自定义落地节点识别landing_regex)”
 - `ipv6`: 启用 IPv6 支持 (默认false)
 - `full`：生成完整配置（默认false，用于纯内核启动）
 - `keepalive`: 启用 TCP Keep Alive（默认 false）[^fn2]
@@ -98,7 +101,43 @@ convert.js#landing=true&dialer=true&relay=false
 ]
 ```
 
-每个落地节点都会自动设置 `dialer-proxy: "前置代理"`，并加入 AI/Google 的自动故障转移。
+每个通过 `socks_host` / `socks_nodes` 注入的 Socks5 落地节点都会自动设置 `dialer-proxy: "前置代理"`，并加入 AI/Google 的自动故障转移。
+
+#### 自定义任意协议的落地节点（landing_nodes）
+
+除了 Socks5，还可以用 `landing_nodes` 传入任意协议、任意字段的落地节点。值为 JSON 数组（也支持单个对象，或对应的 JSON 字符串），每个节点必须包含 `name`、`type`、`server`、`port`，其余字段（`cipher`、`uuid`、`tls`、`ws-opts`、`skip-cert-verify` 等）原样透传：
+
+```json
+[
+  {"name":"香港家宽","type":"trojan","server":"hk.example.com","port":443,"password":"secret","sni":"hk.example.com","udp":true},
+  {"name":"日本住宅","type":"vmess","server":"jp.example.com","port":443,"uuid":"uuid","alterId":0,"cipher":"auto","tls":true}
+]
+```
+
+- 开启 `landing=true` 且 `dialer=true` 时，这些节点会自动加上 `dialer-proxy: "前置代理"`；如果节点自身已显式填写 `dialer-proxy`，则保留你的配置；
+- 自定义节点即使名字不匹配 `landing_regex`，也会进入「落地节点」策略组；
+- 与订阅节点同名时跳过，不会覆盖订阅里的节点；
+- `relay=true` 时，每个自定义落地节点也会各生成一个 `链式-落地-N` relay 组（只有一个落地节点时仍叫 `链式-落地`）。
+
+#### 自定义落地节点识别（landing_regex）
+
+订阅中的节点默认按以下规则识别为落地节点：
+
+```text
+(?i)家宽|家庭|家庭宽带|商宽|商业宽带|星链|Starlink|落地
+```
+
+可以通过 `landing_regex` 修改（也可写作别名 `landing_filter`），例如只识别家宽和住宅：
+
+```text
+landing_regex=家宽|住宅
+```
+
+> 通过 URL 传参时记得对中文和 `|` 做 URL 编码；在 Sub-Store 的参数设置里直接填写即可。
+
+- 名称匹配的订阅节点会自动加入「落地节点」策略组，并从国家组中排除；
+- 订阅中的落地节点默认**不**自动添加 `dialer-proxy`，需要手动在「落地节点」组里切换对应节点才会使用（`日本家宽` 保留原有的自动链式兼容）；
+- 「落地节点」组成员顺序为：`socks_host`/`socks_nodes` 注入的 Socks5 → `landing_nodes` 自定义节点 → 订阅中名称匹配的节点。所以默认出口仍然是第一个 Socks5 落地；没有 Socks5 时才以第一个自定义落地节点为默认。
 
 如需兼容仍依赖 Clash Meta `relay` 策略组的旧客户端，可显式使用 `relay=true`。此时会额外生成「链式-落地」策略组：
 
@@ -110,7 +149,7 @@ convert.js#landing=true&dialer=true&relay=false
     - Socks5-落地
 ```
 
-如果是订阅中已有的落地节点，也可以手工添加：
+订阅中已有的落地节点如果想手动覆写成链式节点，也可以在原订阅/覆写里手工添加：
 
 ```yaml
 proxies:
