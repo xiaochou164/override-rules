@@ -744,6 +744,45 @@ function buildLandingGroupMembers(proxyNames) {
   return [...new Set(ordered.filter((name) => available.has(name)))];
 }
 
+// 按落地节点名称识别地区（沿用国家组正则），为每个有落地节点的地区生成
+// 「落地到X」选择组。这些组会作为「链式代理」组的可选项；
+// 识别不出地区的节点（例如只叫 Socks5-落地）仍只保留在「落地节点」组。
+function buildLandingRegionGroups(landingGroupMembers) {
+  const matchers = Object.entries(countriesMeta).map(([country, meta]) => {
+    const alternatives = meta.pattern
+      .replace(/^\(\?i\)/, "")
+      .split("|")
+      .map((alt) => {
+        // 纯英文/数字的地区简称（如 AU、US、MY）要求是独立词，避免把
+        // MyH2 这类普通节点名误判成马来西亚。中文和国旗不受此限制。
+        if (/^[A-Za-z0-9 ]+$/.test(alt)) {
+          return `(?:^|[^A-Za-z0-9])${alt}(?:$|[^A-Za-z0-9])`;
+        }
+        return alt;
+      });
+    return {
+      country,
+      regex: new RegExp(alternatives.join("|"), "i"),
+      icon: meta.icon,
+    };
+  });
+  const membersByCountry = new Map();
+  for (const name of landingGroupMembers) {
+    const match = matchers.find(({ regex }) => regex.test(name));
+    if (!match) continue;
+    if (!membersByCountry.has(match.country)) membersByCountry.set(match.country, []);
+    membersByCountry.get(match.country).push(name);
+  }
+  return matchers
+    .filter(({ country }) => membersByCountry.has(country))
+    .map(({ country, icon }) => ({
+      name: `落地到${country}`,
+      icon,
+      type: "select",
+      proxies: membersByCountry.get(country),
+    }));
+}
+
 function buildProxyGroups({
   countryList,
   countryProxyGroups,
@@ -763,6 +802,8 @@ function buildProxyGroups({
 
   const relayEnabled = isRelayEnabled();
   const dialerOn = isDialerEnabled();
+  const landingRegionGroups =
+    chainGroupEnabled && dialerOn ? buildLandingRegionGroups(landingGroupMembers) : [];
 
   const relayNames = chainNodeNames.map((_, index) =>
     chainNodeNames.length === 1 ? relayGroupName : `${relayGroupName}-${index + 1}`,
@@ -847,16 +888,16 @@ function buildProxyGroups({
       : null,
 
     // 「链式代理」：选中它 = 前置代理 -> 当前「落地节点」组的选择。
-    // dialer 模式：select 组，只包含「落地节点」组；落地节点自身带 dialer-proxy: 前置代理。
+    // dialer 模式：select 组，包含「落地节点」和按地区生成的「落地到X」组；
+    // 每个落地节点自身带 dialer-proxy: 前置代理。
     // relay 模式：relay 组，显式串起「前置代理」和「落地节点」。
-    // dialer 模式不重复列出每个落地节点，切换落地请在「落地节点」组中选择。
     chainGroupEnabled
       ? dialerOn
         ? {
             name: "链式代理",
             icon: "https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Route.png",
             type: "select",
-            proxies: ["落地节点"],
+            proxies: ["落地节点", ...landingRegionGroups.map((group) => group.name)],
           }
         : {
             name: "链式代理",
@@ -865,6 +906,9 @@ function buildProxyGroups({
             proxies: ["前置代理", "落地节点"],
           }
       : null,
+
+    // 各地区的落地选择组，供「链式代理」组进一步指定落地地区。
+    ...landingRegionGroups,
 
     // 兼容：每个显式配置的落地节点单独生成 relay 组，避免多个落地被错误串成多跳链路。
     ...(relayEnabled
