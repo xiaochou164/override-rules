@@ -4,10 +4,11 @@ SubStore 订阅转换脚本（基于你提供的版本改造）
 - UserRules：从 GitHub txt 读取自定义 Clash 规则（方案B：每行包含策略）
 - Google：谷歌全家桶策略组 + GEOSITE,GOOGLE,Google 分流
 - 链式代理（Clash Meta relay）：前置代理 -> Socks5 落地（保留兼容）
-- dialer-proxy（mihomo 新版）：在 Socks5 节点上设置 dialer-proxy: 前置代理（新增兼容）
-  - AI、Google 分组优先走链式（优先 relay，其次 dialer socks）
+- dialer-proxy（mihomo 新版）：在落地节点上设置 dialer-proxy: 前置代理（新增兼容）
+  - 新增「链式代理」策略组，选中后按当前「落地节点」选择走前置 -> 落地
+  - AI、Google 分组提供「链式代理」入口（Google 默认优先；AI 仍默认美国节点）
   - 通过 arguments 注入 socks5 节点：socks_host / socks_port / socks_user / socks_pass / socks_name
-  - 新增开关：dialer / relay（默认都 true）
+  - 新增开关：dialer / relay（默认 dialer=true、relay=false）
 
 移除：
 - TikTok / EHentai / PikPak / Crypto / Bahamut / Spotify 的分组与规则
@@ -143,26 +144,32 @@ const chainNodeNameSet = new Set(chainNodeNames);
 const relayGroupName = "链式-落地";
 
 function isDialerEnabled() {
-  return dialerEnabled && landing && chainNodeNames.length > 0;
+  // 只要有 landing 且未切换到 relay，就按 dialer 模式处理。
+  // 不再要求必须显式配置 socks_nodes/landing_nodes：订阅中匹配落地正则的
+  // 节点同样需要 dialer-proxy，才能通过「链式代理」组走前置 -> 落地。
+  return dialerEnabled && landing;
 }
 
 function isRelayEnabled() {
-  return relayEnabledArg && landing && chainNodeNames.length > 0;
+  return relayEnabledArg && landing;
 }
 
-function buildBaseLists({ landing, lowCost, countryInfo, countryNames, hasCF }) {
+function buildBaseLists({ landing, chainGroup, lowCost, countryInfo, countryNames, hasCF }) {
   const countryGroupNames = countryNames || countryInfo
     .filter((item) => item.count > 2)
     .map((item) => item.country + "节点");
 
   const nodeGroups = hasCF ? [...countryGroupNames, "CF节点"] : countryGroupNames;
   const selector = ["故障转移"];
+  if (chainGroup) selector.push("链式代理");
   if (landing) selector.push("落地节点");
   selector.push(...nodeGroups);
   if (lowCost) selector.push("低倍率节点");
   selector.push("手动选择", "DIRECT");
 
-  const defaultProxies = ["选择节点", ...nodeGroups];
+  const defaultProxies = ["选择节点"];
+  if (chainGroup) defaultProxies.push("链式代理");
+  defaultProxies.push(...nodeGroups);
   if (lowCost) defaultProxies.push("低倍率节点");
   defaultProxies.push("手动选择", "直连");
 
@@ -719,6 +726,7 @@ function buildProxyGroups({
   defaultSelector,
   defaultFallback,
   landingGroupMembers = [],
+  chainGroupEnabled = false,
 }) {
   const hasTW = countryList.includes("台湾");
   const hasHK = countryList.includes("香港");
@@ -730,10 +738,12 @@ function buildProxyGroups({
   const relayNames = chainNodeNames.map((_, index) =>
     chainNodeNames.length === 1 ? relayGroupName : `${relayGroupName}-${index + 1}`,
   );
-  const chainProxies = relayEnabled ? relayNames : dialerOn ? chainNodeNames : [];
+  // 首选链式入口统一为「链式代理」组：它跟随「落地节点」组的当前选择，
+  // 避免 AI/Google 里直接列出一堆具体落地节点，造成“选节点就是直连”的误解。
+  const chainProxies = chainGroupEnabled ? ["链式代理"] : [];
   const usesFrontProxy = chainProxies.length > 0 ||
     proxies.some((proxy) => proxy["dialer-proxy"] === "前置代理");
-  const proxiesPreferChain = [...chainProxies, ...defaultProxies];
+  const proxiesPreferChain = [...new Set([...chainProxies, ...defaultProxies])];
   const availableCountryGroups = countryList.map((country) => `${country}节点`);
 
   // 链式出口经前置代理拨号，前置代理不能回到以链式出口为首选的手动组。
@@ -807,7 +817,28 @@ function buildProxyGroups({
         }
       : null,
 
-    // 兼容：每个落地节点单独生成 relay 组，避免多个落地被错误串成多跳链路。
+    // 「链式代理」：选中它 = 前置代理 -> 当前「落地节点」组的选择。
+    // dialer 模式：select 组，落地节点自身带 dialer-proxy: 前置代理；
+    // relay 模式：relay 组，显式串起「前置代理」和「落地节点」。
+    // 默认第一项是「落地节点」组，因此切换落地节点组的选择会实时生效；
+    // 也可以在该组里直接指定某个落地节点，覆盖落地节点组的选择。
+    chainGroupEnabled
+      ? dialerOn
+        ? {
+            name: "链式代理",
+            icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Route.png",
+            type: "select",
+            proxies: ["落地节点", ...landingGroupMembers],
+          }
+        : {
+            name: "链式代理",
+            icon: "https://gh.mondays.kdns.fr/raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Route.png",
+            type: "relay",
+            proxies: ["前置代理", "落地节点"],
+          }
+      : null,
+
+    // 兼容：每个显式配置的落地节点单独生成 relay 组，避免多个落地被错误串成多跳链路。
     ...(relayEnabled
       ? chainNodeNames.map((name, index) => ({
           name: chainNodeNames.length === 1 ? relayGroupName : `${relayGroupName}-${index + 1}`,
@@ -928,11 +959,6 @@ function main(config) {
   // 不直接复用上游订阅的 proxy-groups/rules，由本脚本统一生成。
   config = { proxies: normalizeAndDeduplicateProxies(config.proxies) };
 
-  if (landing && dialerEnabled) {
-    const japanLanding = config.proxies.find((proxy) => proxy.name === "日本家宽" && proxy.type === "ss");
-    if (japanLanding) japanLanding["dialer-proxy"] = "前置代理";
-  }
-
   // 注入 SOCKS5 落地节点（兼容单节点参数，并支持 socks_nodes 多节点）
   for (const socksNode of socksNodes) {
     config.proxies = config.proxies || [];
@@ -976,7 +1002,23 @@ function main(config) {
   const landingGroupMembers = landing ? buildLandingGroupMembers(proxyNames) : [];
   const hasLandingGroup = landing && landingGroupMembers.length > 0;
 
-  const initialLists = buildBaseLists({ landing: hasLandingGroup, lowCost, countryInfo });
+  // 链式代理组可用：存在落地节点，且启用了 dialer 或 relay。
+  const chainGroupEnabled = hasLandingGroup && (isDialerEnabled() || isRelayEnabled());
+
+  // dialer 模式下，所有可能出现在「落地节点」组里的节点都需要带上
+  // dialer-proxy: 前置代理，这样选中「链式代理」后无论落地节点组选了谁，
+  // 都会先经过「前置代理」再去连接落地节点。
+  // 显式配置了 dialer-proxy 的节点保持原样（例如自定义 landing_nodes）。
+  if (isDialerEnabled() && hasLandingGroup) {
+    const landingMemberSet = new Set(landingGroupMembers);
+    for (const proxy of config.proxies) {
+      if (landingMemberSet.has(proxy.name) && proxy["dialer-proxy"] === undefined) {
+        proxy["dialer-proxy"] = "前置代理";
+      }
+    }
+  }
+
+  const initialLists = buildBaseLists({ landing: hasLandingGroup, chainGroup: chainGroupEnabled, lowCost, countryInfo });
   const initialCountryList = initialLists.countryGroupNames;
 
   let countryProxyGroups = materializeCountryGroups(
@@ -986,7 +1028,7 @@ function main(config) {
   );
   const usableCountryNames = countryProxyGroups.map((group) => group.name);
   const { defaultProxies, defaultProxiesDirect, defaultSelector, defaultFallback } =
-    buildBaseLists({ landing: hasLandingGroup, lowCost, countryInfo, countryNames: usableCountryNames, hasCF: cfProxies.length > 0 });
+    buildBaseLists({ landing: hasLandingGroup, chainGroup: chainGroupEnabled, lowCost, countryInfo, countryNames: usableCountryNames, hasCF: cfProxies.length > 0 });
 
   const proxyGroups = buildProxyGroups({
     countryList: usableCountryNames.map((n) => n.replace(/节点$/, "")),
@@ -999,6 +1041,7 @@ function main(config) {
     defaultSelector,
     defaultFallback,
     landingGroupMembers,
+    chainGroupEnabled,
   });
 
   const globalProxies = proxyGroups.map((item) => item.name);
