@@ -392,6 +392,17 @@ const snifferConfig = {
   "skip-domain": ["Mijia Cloud", "dlg.io.mi.com", "+.push.apple.com"],
 };
 
+const domesticDns = ["https://doh.sundays.ink/dns-query"];
+const foreignDns = [
+  "https://dns.google/dns-query",
+  "https://cloudflare-dns.com/dns-query",
+];
+const fallbackDns = ["https://dns.alidns.com/dns-query"];
+const nameserverPolicy = {
+  "geosite:cn,private": domesticDns,
+  "geosite:geolocation-!cn": foreignDns,
+};
+
 const secureDnsCommon = {
   enable: true,
   ipv6: ipv6Enabled,
@@ -399,13 +410,15 @@ const secureDnsCommon = {
   // avoid combining them with prefer-h3, which is discouraged by Mihomo.
   "prefer-h3": false,
   "default-nameserver": ["223.5.5.5", "119.29.29.29"],
-  nameserver: ["https://doh.sundays.ink/dns-query"],
-  fallback: ["https://1.1.1.1/dns-query", "https://dns.google/dns-query"],
+  nameserver: foreignDns,
+  "nameserver-policy": nameserverPolicy,
+  fallback: fallbackDns,
   "fallback-lazy-query": true,
   "fallback-filter": {
     geoip: false,
   },
-  "proxy-server-nameserver": ["223.5.5.5", "119.29.29.29"],
+  "proxy-server-nameserver": foreignDns,
+  "proxy-server-nameserver-policy": nameserverPolicy,
   "respect-rules": true,
 };
 
@@ -621,11 +634,9 @@ function normalizeForStash(config) {
   stashConfig.dns = {
     enable: true,
     "default-nameserver": ["system", "223.5.5.5"],
-    nameserver: ["https://doh.sundays.ink/dns-query"],
-    fallback: [
-      "https://1.1.1.1/dns-query",
-      "https://dns.google/dns-query",
-    ],
+    nameserver: foreignDns,
+    "nameserver-policy": nameserverPolicy,
+    fallback: fallbackDns,
     "fallback-filter": { geoip: false },
   };
   delete stashConfig.sniffer;
