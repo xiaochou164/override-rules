@@ -415,7 +415,9 @@ const secureDnsCommon = {
   // Keep proxy-server DNS independent from proxy rules to avoid a bootstrap
   // loop: proxy endpoints must resolve before any proxy can be selected.
   "prefer-h3": false,
-  "default-nameserver": ["223.5.5.5", "119.29.29.29"],
+  // Bootstrap through the local gateway. Public UDP DNS is unavailable on
+  // this network, so DoH hostnames must not depend on 223.5.5.5/119.29.29.29.
+  "default-nameserver": ["192.168.1.1"],
   nameserver: foreignDns,
   "nameserver-policy": nameserverPolicy,
   fallback: fallbackDns,
