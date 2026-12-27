@@ -28,16 +28,15 @@
 
 2025/06/17 更新：新增 JavaScript 格式覆写，支持传入参数，更易于维护，已经成为首选方式。例如，启用适用于 Mihomo、Stash、Clash Verge Rev 的链式代理：
 
-```text
+```
 https://raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/convert.js#landing=true&dialer=true&relay=false
 
-如果目标客户端是 Stash iOS，增加 `stash=true`：
+Stash iOS 请增加 `stash=true`，使用 Stash 兼容输出：
 
 ```text
 https://raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/convert.js#stash=true&landing=true&dialer=true&relay=false
 ```
-
-该模式会把 Hysteria2 的 `password` 映射为 `auth`、把 VLESS 的 `servername` 映射为 `sni`，展开 `include-all` 策略组，移除 Stash 不需要的 Mihomo 专用字段，并跳过格式不兼容的 `UserRules` provider。
+```
 
 如果使用 Sub-Store 的参数设置，可以传入 Socks5 落地参数：`socks_host`、`socks_port`，可选传入 `socks_user`、`socks_pass`、`socks_name`；不传时则由订阅中匹配 `landing_regex` 的节点作为落地候选（在「落地节点」组里选择）。
 
@@ -47,10 +46,10 @@ https://raw.githubusercontent.com/xiaochou164/override-rules/refs/heads/main/con
 
 - `loadbalance`: 启用负载均衡 (默认false)
 - `landing`: 启用落地节点功能 (默认false)
-- `dialer` / `relay`: 链式代理实现方式，默认 `dialer=true`、`relay=false`（详见下文）
+- `dialer` / `relay`: 链式代理实现方式，默认 `dialer=true`、`relay=false`；显式 `relay=true` 时会关闭 dialer，避免双重链式（详见下文）
 - `landing_nodes`: 自定义任意协议的落地节点 JSON，详见“[自定义任意协议的落地节点](#自定义任意协议的落地节点landing_nodes)”
 - `landing_regex`: 自定义落地节点识别正则，详见“[自定义落地节点识别](#自定义落地节点识别landing_regex)”
-- `ipv6`: 启用 IPv6 支持 (默认false)
+- `ipv6`: 启用 IPv6 支持 (默认true；如客户端不支持可显式设为false)
 - `full`：生成完整配置（默认false，用于纯内核启动）
 - `keepalive`: 启用 TCP Keep Alive（默认 false）[^fn2]
 - `fakeip`：DNS 增强模式使用`fake-ip`而不是`redir-host`（默认false）
@@ -206,30 +205,19 @@ npm install
 npm run generate
 ```
 
-### Proxy Rules Studio
+### Override Studio 编辑工作台
 
-运行本地工作台：
+仓库内置一个零构建依赖的本地编辑工作台，可直接维护 `ruleset/` 下的规则集、`convert.js` 和预生成 YAML。工作台会在保存前校验 YAML/JSON/JavaScript 语法，并限制编辑范围，避免误写仓库外文件。
 
 ```shell
+npm install
 npm run workbench
 ```
 
-在浏览器打开 `http://127.0.0.1:3088/`。使用 `WORKBENCH_PORT` 自定义端口，使用 `WORKBENCH_STATE_DIR` 指定服务端草稿目录。默认草稿文件为 `workbench/.data/studio.json`。配置方案、规则、操作日志和发布快照都随草稿保存。
-
-通过 `WORKBENCH_AUTH_TOKEN` 设置访问密码。HTTP Basic 用户名可任填，密码为该令牌。API 也接受 Bearer 令牌。使用 `WORKBENCH_HOST` 绑定非回环地址时，启动服务需要配置令牌。
-
-工作台提供与 `convert.js` 同源的实际转换接口。提交订阅节点和 SubStore 参数即可得到完整 Mihomo 配置（动态地区组、节点去重、落地节点、规则提供者、DNS、嗅探、Geo 资源及 `full` 核心字段均由仓库中的 `convert.js` 生成）：
+然后打开 `http://127.0.0.1:3088`。如需修改端口：
 
 ```shell
-curl -H 'Authorization: Bearer TOKEN' -H 'Content-Type: application/json' \\
-  -d '{"config":{"proxies":[{"name":"美国 01","type":"http","server":"example.com","port":443}]},"arguments":{"full":true}}' \\
-  http://127.0.0.1:3088/api/compile
+WORKBENCH_PORT=3088 npm run workbench
 ```
 
-接口返回 `{ converter: "convert.js", config: ... }`，不会持久化订阅内容；仅接受同源请求或本地调用。工作台同时直接提供最终可调用的 JS 覆写产物：
-
-```text
-http://127.0.0.1:3088/convert.js#landing=true&dialer=true&relay=false
-```
-
-也可使用 `/api/convert.js`。该文件就是仓库当前 `convert.js` 原文，兼容 SubStore/支持 JS 覆写的客户端；参数通过 URL `#` 片段传入，与 GitHub Raw 链接用法一致。工作台页面的草稿编辑仍可用于管理规则，GitHub 发布和外部通知仍使用原型的模拟流程。
+工作台适合放在本机或内网使用；未内置登录鉴权，不建议直接暴露到公网。

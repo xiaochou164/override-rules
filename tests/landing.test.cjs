@@ -15,6 +15,60 @@ function ss(name, server = `${name}.example.com`) {
   return { name, type: 'ss', server, port: 443, cipher: 'aes-256-gcm', password: 'secret' };
 }
 
+test('VLESS Reality omits redundant TCP network while other VLESS transports are preserved', () => {
+  const config = convert({
+    proxies: [
+      {
+        name: '台湾 Reality',
+        type: 'vless',
+        server: 'tw.example.com',
+        port: 443,
+        uuid: '00000000-0000-0000-0000-000000000001',
+        tls: true,
+        flow: 'xtls-rprx-vision',
+        network: 'tcp',
+        'reality-opts': { 'public-key': 'public-key', 'short-id': 'short-id' },
+      },
+      {
+        name: '日本 WS',
+        type: 'vless',
+        server: 'jp.example.com',
+        port: 443,
+        uuid: '00000000-0000-0000-0000-000000000002',
+        tls: true,
+        network: 'ws',
+        'ws-opts': { path: '/ws' },
+      },
+    ],
+  });
+
+  assert.equal(node(config, '台湾 Reality').network, undefined);
+  assert.equal(node(config, '日本 WS').network, 'ws');
+});
+
+test('proxy server DNS avoids routing DoH through the proxy rules', () => {
+  const config = convert({ proxies: [ss('美国 01')] });
+
+  assert.deepEqual(config.dns.nameserver, [
+    'https://dns.google/dns-query',
+    'https://cloudflare-dns.com/dns-query',
+  ]);
+  assert.deepEqual(config.dns['proxy-server-nameserver'], [
+    '223.5.5.5',
+    '223.6.6.6',
+    '1.1.1.1',
+    '8.8.8.8',
+  ]);
+  assert.deepEqual(config.dns['direct-nameserver'], [
+    'https://dns.alidns.com/dns-query',
+    'https://doh.pub/dns-query',
+    'https://cloudflare-dns.com/dns-query',
+    'https://dns.google/dns-query',
+  ]);
+  assert.equal(config.dns['direct-nameserver-follow-policy'], false);
+  assert.equal(config.dns['respect-rules'], false);
+});
+
 test('默认正则把订阅中的家宽/落地节点放进落地节点组，并直接提供落地地区入口', () => {
   const config = convert(
     {
