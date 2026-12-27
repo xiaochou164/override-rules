@@ -46,6 +46,19 @@ test('VLESS Reality omits redundant TCP network while other VLESS transports are
   assert.equal(node(config, '日本 WS').network, 'ws');
 });
 
+test('proxy server DNS avoids routing DoH through the proxy rules', () => {
+  const config = convert({ proxies: [ss('美国 01')] });
+
+  assert.deepEqual(config.dns.nameserver, [
+    'https://dns.google/dns-query',
+    'https://cloudflare-dns.com/dns-query',
+  ]);
+  assert.deepEqual(config.dns['proxy-server-nameserver'], [
+    'https://dns.alidns.com/dns-query',
+  ]);
+  assert.equal(config.dns['respect-rules'], false);
+});
+
 test('默认正则把订阅中的家宽/落地节点放进落地节点组，并直接提供落地地区入口', () => {
   const config = convert(
     {
