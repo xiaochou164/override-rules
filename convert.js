@@ -24,7 +24,9 @@ const stashTarget = parseBool(inArg.stash) || String(inArg.target || inArg.clien
 
 const loadBalance = parseBool(inArg.loadbalance) || false,
   landing = parseBool(inArg.landing) || false,
-  ipv6Enabled = parseBool(inArg.ipv6) || false,
+  // IPv6 is required for IPv6-only endpoints. Keep an explicit ipv6=false
+  // opt-out for clients that cannot route IPv6.
+  ipv6Enabled = inArg.ipv6 === undefined ? true : parseBool(inArg.ipv6),
   fullConfig = parseBool(inArg.full) || false,
   keepAliveEnabled = parseBool(inArg.keepalive) || false,
   fakeIPEnabled = parseBool(inArg.fakeip) || false;
@@ -298,9 +300,6 @@ const ruleProviders = {
 };
 
 const rules = [
-  // IPv6 始终直连，避免代理故障影响公网 IPv6 访问
-  "IP-CIDR6,::/0,DIRECT,no-resolve",
-
   "RULE-SET,AutoDirect,DIRECT",
 
   // 自定义分流规则
@@ -368,21 +367,51 @@ const snifferConfig = {
   "skip-domain": ["Mijia Cloud", "dlg.io.mi.com", "+.push.apple.com"],
 };
 
+const domesticDns = ["https://doh.sundays.ink/dns-query"];
+const foreignDns = [
+  "https://dns.google/dns-query",
+  "https://cloudflare-dns.com/dns-query",
+];
+const fallbackDns = ["https://dns.alidns.com/dns-query"];
+const publicDns = ["223.5.5.5", "223.6.6.6", "1.1.1.1", "8.8.8.8"];
+const directDns = [
+  "https://dns.alidns.com/dns-query",
+  "https://doh.pub/dns-query",
+  "https://cloudflare-dns.com/dns-query",
+  "https://dns.google/dns-query",
+];
+const nameserverPolicy = {
+  "+.230101.xyz": directDns,
+  "+.kdns.fr": directDns,
+  "geosite:cn,private": domesticDns,
+  "geosite:geolocation-!cn": foreignDns,
+};
+const proxyServerNameserverPolicy = {
+  "geosite:cn,private": domesticDns,
+  "geosite:geolocation-!cn": fallbackDns,
+};
+
 const secureDnsCommon = {
   enable: true,
   ipv6: ipv6Enabled,
-  // respect-rules and proxy-server-nameserver are retained for rule-aware DNS;
-  // avoid combining them with prefer-h3, which is discouraged by Mihomo.
+  // Keep proxy-server DNS independent from proxy rules to avoid a DNS
+  // bootstrap loop: proxy endpoints must resolve before any proxy exists.
+  // Avoid combining respect-rules with prefer-h3, which is discouraged by Mihomo.
   "prefer-h3": false,
-  "default-nameserver": ["223.5.5.5", "119.29.29.29"],
-  nameserver: ["https://doh.sundays.ink/dns-query"],
-  fallback: ["https://1.1.1.1/dns-query", "https://dns.google/dns-query"],
+  // Use public resolvers for bootstrap; do not inherit the ISP/router DNS.
+  "default-nameserver": publicDns,
+  nameserver: foreignDns,
+  "nameserver-policy": nameserverPolicy,
+  fallback: fallbackDns,
   "fallback-lazy-query": true,
   "fallback-filter": {
     geoip: false,
   },
-  "proxy-server-nameserver": ["223.5.5.5", "119.29.29.29"],
-  "respect-rules": true,
+  "proxy-server-nameserver": publicDns,
+  "proxy-server-nameserver-policy": proxyServerNameserverPolicy,
+  "direct-nameserver": directDns,
+  "direct-nameserver-follow-policy": false,
+  "respect-rules": false,
 };
 
 const dnsConfig = {
@@ -605,13 +634,13 @@ function normalizeForStash(config) {
   // use public DoH services as fallback instead of relying on app defaults.
   stashConfig.dns = {
     enable: true,
-    "default-nameserver": ["system", "223.5.5.5"],
-    nameserver: ["https://doh.sundays.ink/dns-query"],
-    fallback: [
-      "https://1.1.1.1/dns-query",
-      "https://dns.google/dns-query",
-    ],
+    "default-nameserver": publicDns,
+    nameserver: foreignDns,
+    "nameserver-policy": nameserverPolicy,
+    fallback: fallbackDns,
     "fallback-filter": { geoip: false },
+    "direct-nameserver": directDns,
+    "direct-nameserver-follow-policy": false,
   };
   delete stashConfig.sniffer;
   delete stashConfig.ipv6;
