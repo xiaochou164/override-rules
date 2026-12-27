@@ -24,7 +24,9 @@ const stashTarget = parseBool(inArg.stash) || String(inArg.target || inArg.clien
 
 const loadBalance = parseBool(inArg.loadbalance) || false,
   landing = parseBool(inArg.landing) || false,
-  ipv6Enabled = parseBool(inArg.ipv6) || false,
+  // IPv6 is required for IPv6-only endpoints. Keep an explicit ipv6=false
+  // opt-out for clients that cannot route IPv6.
+  ipv6Enabled = inArg.ipv6 === undefined ? true : parseBool(inArg.ipv6),
   fullConfig = parseBool(inArg.full) || false,
   keepAliveEnabled = parseBool(inArg.keepalive) || false,
   fakeIPEnabled = parseBool(inArg.fakeip) || false;
