@@ -557,6 +557,17 @@ function normalizeAndDeduplicateProxies(proxies) {
       delete proxy["dialer-proxy"];
     }
 
+    // VLESS Reality uses TCP by default. Some Mihomo builds reject the
+    // explicit network field emitted by subscription converters, so keep the
+    // source node shape and omit only this redundant value.
+    if (
+      String(proxy.type || "").toLowerCase() === "vless" &&
+      proxy["reality-opts"] &&
+      String(proxy.network || "").toLowerCase() === "tcp"
+    ) {
+      delete proxy.network;
+    }
+
     const fingerprint = stableSerialize(proxy);
     if (fingerprints.has(fingerprint)) continue;
     fingerprints.add(fingerprint);

@@ -15,6 +15,37 @@ function ss(name, server = `${name}.example.com`) {
   return { name, type: 'ss', server, port: 443, cipher: 'aes-256-gcm', password: 'secret' };
 }
 
+test('VLESS Reality omits redundant TCP network while other VLESS transports are preserved', () => {
+  const config = convert({
+    proxies: [
+      {
+        name: '台湾 Reality',
+        type: 'vless',
+        server: 'tw.example.com',
+        port: 443,
+        uuid: '00000000-0000-0000-0000-000000000001',
+        tls: true,
+        flow: 'xtls-rprx-vision',
+        network: 'tcp',
+        'reality-opts': { 'public-key': 'public-key', 'short-id': 'short-id' },
+      },
+      {
+        name: '日本 WS',
+        type: 'vless',
+        server: 'jp.example.com',
+        port: 443,
+        uuid: '00000000-0000-0000-0000-000000000002',
+        tls: true,
+        network: 'ws',
+        'ws-opts': { path: '/ws' },
+      },
+    ],
+  });
+
+  assert.equal(node(config, '台湾 Reality').network, undefined);
+  assert.equal(node(config, '日本 WS').network, 'ws');
+});
+
 test('默认正则把订阅中的家宽/落地节点放进落地节点组，并直接提供落地地区入口', () => {
   const config = convert(
     {
