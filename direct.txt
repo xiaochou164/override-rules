@@ -20,5 +20,6 @@ DOMAIN-SUFFIX,open.cd
 # Tailscale
 DOMAIN-SUFFIX,tailscale.com
 DOMAIN-SUFFIX,ts.net
+IP-CIDR,100.100.100.100/32,no-resolve
 IP-CIDR,100.64.0.0/10,no-resolve
 IP-CIDR6,fd7a:115c:a1e0::/48,no-resolve

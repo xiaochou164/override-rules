@@ -65,7 +65,18 @@ test('proxy server DNS avoids routing DoH through the proxy rules', () => {
     'https://cloudflare-dns.com/dns-query',
     'https://dns.google/dns-query',
   ]);
-  assert.equal(config.dns['direct-nameserver-follow-policy'], false);
+  assert.equal(config.dns['direct-nameserver-follow-policy'], true);
+  assert.deepEqual(config.dns['nameserver-policy']['+.ts.net'], [
+    '100.100.100.100',
+    'fd7a:115c:a1e0::53',
+  ]);
+  assert.deepEqual(config.tun['route-exclude-address'], [
+    '100.64.0.0/10',
+    '100.100.100.100/32',
+    'fd7a:115c:a1e0::/48',
+    'fd7a:115c:a1e0::53/128',
+  ]);
+  assert.equal(config.rules.includes('IP-CIDR,100.64.0.0/10,DIRECT,no-resolve'), true);
   assert.equal(config.dns['respect-rules'], false);
 });
 

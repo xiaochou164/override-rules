@@ -319,6 +319,14 @@ const ruleProviders = {
 };
 
 const rules = [
+  // Tailscale traffic must never enter a proxy group. Keep these explicit in
+  // addition to AutoDirect so the rule remains safe if the provider is stale.
+  "DOMAIN-SUFFIX,ts.net,DIRECT",
+  "DOMAIN-SUFFIX,tailscale.com,DIRECT",
+  "IP-CIDR,100.100.100.100/32,DIRECT,no-resolve",
+  "IP-CIDR,100.64.0.0/10,DIRECT,no-resolve",
+  "IP-CIDR6,fd7a:115c:a1e0::/48,DIRECT,no-resolve",
+
   "RULE-SET,AutoDirect,DIRECT",
 
   // 自定义分流规则
@@ -404,9 +412,11 @@ const directDns = [
   "https://cloudflare-dns.com/dns-query",
   "https://dns.google/dns-query",
 ];
+const tailscaleDns = ["100.100.100.100", "fd7a:115c:a1e0::53"];
 const nameserverPolicy = {
   "+.230101.xyz": directDns,
   "+.kdns.fr": directDns,
+  "+.ts.net": tailscaleDns,
   "geosite:cn,private": domesticDns,
   "geosite:geolocation-!cn": foreignDns,
 };
@@ -433,8 +443,24 @@ const secureDnsCommon = {
   "proxy-server-nameserver": publicDns,
   "proxy-server-nameserver-policy": proxyServerNameserverPolicy,
   "direct-nameserver": directDns,
-  "direct-nameserver-follow-policy": false,
+  "direct-nameserver-follow-policy": true,
   "respect-rules": false,
+};
+
+// Keep Tailscale's kernel tunnel ahead of the Clash TUN catch-all routes.
+// Without these exclusions, DIRECT rules can still be captured by utun1024
+// instead of reaching Tailscale's utun interface.
+const tailscaleTun = {
+  enable: true,
+  stack: "mixed",
+  "auto-route": true,
+  "auto-detect-interface": true,
+  "route-exclude-address": [
+    "100.64.0.0/10",
+    "100.100.100.100/32",
+    "fd7a:115c:a1e0::/48",
+    "fd7a:115c:a1e0::53/128",
+  ],
 };
 
 const dnsConfig = {
@@ -1221,6 +1247,7 @@ function main(config) {
     ipv6: ipv6Enabled,
     "geodata-mode": true,
     "geox-url": geoxURL,
+    ...(stashTarget ? {} : { tun: tailscaleTun }),
   });
 
   return rewriteGithubUrls(stashTarget ? normalizeForStash(config) : config);
