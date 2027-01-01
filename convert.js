@@ -455,6 +455,7 @@ const tailscaleTun = {
   stack: "mixed",
   "auto-route": true,
   "auto-detect-interface": true,
+  "exclude-interface": ["Tailscale", "Tailscale Tunnel"],
   "route-exclude-address": [
     "100.64.0.0/10",
     "100.100.100.100/32",

@@ -76,6 +76,7 @@ test('proxy server DNS avoids routing DoH through the proxy rules', () => {
     'fd7a:115c:a1e0::/48',
     'fd7a:115c:a1e0::53/128',
   ]);
+  assert.deepEqual(config.tun['exclude-interface'], ['Tailscale', 'Tailscale Tunnel']);
   assert.equal(config.rules.includes('IP-CIDR,100.64.0.0/10,DIRECT,no-resolve'), true);
   assert.equal(config.dns['respect-rules'], false);
 });
