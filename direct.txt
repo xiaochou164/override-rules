@@ -18,6 +18,7 @@ DOMAIN-KEYWORD,okx
 DOMAIN-SUFFIX,open.cd
 
 # Tailscale
+DOMAIN,console.tailscale.com
 DOMAIN-SUFFIX,tailscale.com
 DOMAIN-SUFFIX,ts.net
 IP-CIDR,100.100.100.100/32,no-resolve
